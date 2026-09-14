@@ -5,6 +5,8 @@
  * handshake + tools/list so the pipeline knows Burp is actually connected —
  * instead of just returning a connect string that may error at test time.
  */
+import { validateUrlShape } from "./safefetch.js";
+
 export interface BurpMcpResult {
   ok: boolean;
   alive: boolean;
@@ -17,8 +19,12 @@ export interface BurpMcpResult {
 
 const DEFAULT_BURP_URL = "http://127.0.0.1:9876";
 
-/** Minimal fetch with a timeout. */
+/** Minimal fetch with a timeout. Kept on the global fetch because the SSE
+ *  handshake needs a streaming body (safeFetch buffers the response); the URL
+ *  shape is still validated here and Burp listens on loopback by design. */
 async function fetchTimeout(url: string, init: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
+  const shapeErr = validateUrlShape(url);
+  if (shapeErr) throw new TypeError(`url rejected: ${shapeErr}`);
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {

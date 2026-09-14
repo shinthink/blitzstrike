@@ -11,7 +11,11 @@
  * after each result.
  */
 import { detectWaf, techCorrelation, portCorrelation, payloadLookup, templateLookup, type WafDetection } from "./intel.js";
+import { safeFetch } from "./safefetch.js";
+import { watchlistCveMatches } from "./hunting-intel.js";
+import { matchSurfaces } from "./surface-map.js";
 import { scanSinks, detectSourceLeak, type SinkHit } from "./sinks.js";
+import { researchHeaders } from "./http.js";
 
 const HTTP_TIMEOUT_MS = 20000;
 
@@ -45,7 +49,7 @@ async function httpGet(url: string, opts: { redirect?: "follow" | "manual" | "er
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { signal: controller.signal, redirect: opts.redirect ?? "follow" });
+    const res = await safeFetch(url, { signal: controller.signal, redirect: opts.redirect ?? "follow", headers: researchHeaders() });
     const body = await res.text();
     const headers: Record<string, string> = {};
     res.headers.forEach((v, k) => { headers[k] = v; });
@@ -77,24 +81,34 @@ export interface CrawlResult {
 }
 
 export function crawlLinks(base: string, body: string): { links: string[]; scripts: string[] } {
-  const links: string[] = [];
-  const scripts: string[] = [];
+  const links = new Set<string>();
+  const scripts = new Set<string>();
+  const origin = base.replace(/\/+$/, "") + "/";
+  // Resolve with the URL parser: protocol-relative ("//host/…"), root-relative
+  // ("/x") and relative ("x") all resolve correctly (a manual base + "/" join
+  // produced https://host//host/… for protocol-relative URLs).
+  const resolve = (raw: string): string | null => {
+    try {
+      const abs = new URL(raw.trim(), origin);
+      if (abs.protocol !== "http:" && abs.protocol !== "https:") return null;
+      abs.hash = "";
+      return abs.toString();
+    } catch {
+      return null;
+    }
+  };
   const hrefRe = /<a[^>]+href=["']([^"'#]+)["']/gi;
   const scriptRe = /<script[^>]+src=["']([^"'#]+)["']/gi;
   let m;
   while ((m = hrefRe.exec(body)) !== null) {
-    let u = m[1];
-    if (u.startsWith("/")) u = base + u;
-    else if (!/^https?:\/\//i.test(u)) u = base + "/" + u;
-    links.push(u);
+    const u = resolve(m[1]);
+    if (u) links.add(u);
   }
   while ((m = scriptRe.exec(body)) !== null) {
-    let u = m[1];
-    if (u.startsWith("/")) u = base + u;
-    else if (!/^https?:\/\//i.test(u)) u = base + "/" + u;
-    scripts.push(u);
+    const u = resolve(m[1]);
+    if (u) scripts.add(u);
   }
-  return { links, scripts };
+  return { links: [...links], scripts: [...scripts] };
 }
 
 export async function fetchRobotsAndSitemap(base: string): Promise<{ robots: string[]; sitemap: string[] }> {
@@ -128,6 +142,27 @@ export function extractParams(urls: string[]): string[] {
     } catch { /* ignore malformed */ }
   }
   return [...params];
+}
+
+/** Extract cookie NAME+VALUE pairs from the Set-Cookie header(s). Cookies are a
+ *  first-class injection surface (blind SQLi / XSS / auth) that scan-and-grep
+ *  tooling often misses because they never appear in URLs or form fields.
+ *  Reporting name+value lets the LLM discover a TrackingId-style injection point
+ *  AND test it immediately (value is the injection base) WITHOUT an external hint. */
+export function extractCookieNames(headers: Record<string, string>): Array<{ name: string; value: string }> {
+  const sc = headers["set-cookie"] ?? "";
+  if (!sc) return [];
+  const out: Array<{ name: string; value: string }> = [];
+  const seen = new Set<string>();
+  for (const part of sc.split(",")) {
+    const seg = part.trim().split(";")[0].trim();
+    const eq = seg.indexOf("=");
+    if (eq <= 0) continue;
+    const name = seg.slice(0, eq).trim();
+    const value = seg.slice(eq + 1).trim();
+    if (/^[A-Za-z0-9_.-]+$/.test(name) && !seen.has(name)) { seen.add(name); out.push({ name, value }); }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -164,7 +199,7 @@ export async function waybackUrls(domain: string): Promise<{ urls: string[]; sou
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), 25000);
-    const res = await fetch(url, { signal: controller.signal, redirect: "manual" });
+    const res = await safeFetch(url, { signal: controller.signal, redirect: "manual" });
     const body = await res.text();
     clearTimeout(t);
     if (body.startsWith("[[")) {
@@ -260,14 +295,44 @@ export async function discoverApi(base: string): Promise<Array<{ path: string; s
   const settled = await Promise.allSettled(API_PATHS.map(async (p) => {
     const r = await httpGet(`${base}${p}`);
     // 200-299 = exposed; 401/403 = present but auth-gated; 404/0 = absent (skip).
-    if (r.status >= 200 && r.status < 400) {
-      return { path: p, status: r.status, body_size: r.body.length };
-    }
-    return null;
+    if (!(r.status >= 200 && r.status < 400)) return null;
+    // An SPA catch-all answers EVERY path with index.html (200 text/html) —
+    // that is not an exposed /swagger.json or /graphql endpoint.
+    const ct = (r.headers["content-type"] ?? r.headers["Content-Type"] ?? "").toLowerCase();
+    const html = ct.includes("text/html") || /^\s*<(?:!doctype html|html|head|body)/i.test(r.body);
+    if (html) return null;
+    return { path: p, status: r.status, body_size: r.body.length };
   }));
   const out: Array<{ path: string; status: number; body_size: number }> = [];
   for (const r of settled) if (r.status === "fulfilled" && r.value) out.push(r.value);
   return out;
+}
+
+/** Mine API-ish path literals out of JavaScript bundles ("rest/user/login",
+ *  "/api/Users", "api/Products/{id}") — SPAs hide their entire API surface in
+ *  main.js, which a link crawler never sees. */
+export function mineApiPaths(scriptBodies: string[]): string[] {
+  const out = new Set<string>();
+  const re = /["'`](\/)?((?:api|rest|graphql|auth|oauth|users?|products?|orders?|admin|login|register|basket|challenges|feedbacks?|security|profile|upload|files?|search)(?:\/[A-Za-z0-9_{}$:-]+)+)/gi;
+  for (const body of scriptBodies) {
+    if (!body) continue;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(body)) !== null) {
+      const path = "/" + m[2].replace(/\/+$/, "");
+      if (path.length >= 5 && path.length <= 120) out.add(path);
+      if (out.size >= 80) break;
+    }
+  }
+  return [...out].slice(0, 40);
+}
+
+/** Target health from the first response: an unreachable or 5xx target makes
+ *  every recon/sweep conclusion unreliable (results must not be read as "no
+ *  findings"). */
+export function classifyTargetHealth(status: number): { status: number; state: "ok" | "down" | "error"; note: string } {
+  if (status === 0) return { status, state: "down", note: "target did not answer — recon/sweep results are unreliable; retry the engagement when it recovers" };
+  if (status >= 500) return { status, state: "error", note: `target answered HTTP ${status} — recon/sweep results are incomplete; do NOT report "no findings"; retry when the app recovers` };
+  return { status, state: "ok", note: "" };
 }
 
 // ---------------------------------------------------------------------------
@@ -299,7 +364,75 @@ export function extractVersion(headers: Record<string, string>, body: string): A
   if (powered && !out.some((o) => powered.includes(o.product))) {
     out.push({ product: powered.split("/")[0].toLowerCase(), version: powered.split("/")[1] ?? "unknown", evidence: powered });
   }
+  const add = (product: string, version: string, evidence: string): void => {
+    const p = product.toLowerCase().trim();
+    if (!p || !version || out.some((o) => o.product === p)) return;
+    out.push({ product: p, version, evidence });
+  };
+  // Other generator metas: WooCommerce 11.3.2, Elementor 4.4.3; features: …
+  const genRe = /<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)["']/gi;
+  let gm: RegExpExecArray | null;
+  while ((gm = genRe.exec(body)) !== null) {
+    const val = gm[1];
+    if (/^powered by\b/i.test(val)) continue;
+    const nv = /^([A-Za-z][A-Za-z0-9 ._-]*?)\s+([0-9][0-9.]*[0-9]|[0-9])(?:\b|;)/.exec(val);
+    if (nv) add(nv[1].trim().replace(/\s+/g, "-"), nv[2], `meta generator: ${val.slice(0, 80)}`);
+  }
+  // "Powered by Slider Revolution 6.8.2" / "Slider Revolution 6.7.40" banners
+  const poweredRe = /\b(?:Powered by\s+)?(Slider Revolution|Revolution Slider|Elementor|WooCommerce)\s+([0-9][0-9.]*[0-9]|[0-9])\b/gi;
+  while ((gm = poweredRe.exec(body)) !== null) {
+    add(gm[1].replace(/\s+/g, "-"), gm[2], `banner: ${gm[0].slice(0, 80)}`);
+  }
+  // WordPress plugin/theme assets: /wp-content/plugins/<slug>/…?ver=X (themes too)
+  const assetRe = /\/wp-content\/(plugins|themes)\/([a-z0-9][a-z0-9._-]*)\/[^"'\s<>]*?\?ver=([0-9]+(?:\.[0-9]+)+)/gi;
+  while ((gm = assetRe.exec(body)) !== null) {
+    add(gm[2], gm[3], `asset URL: ${gm[1]}/${gm[2].toLowerCase()}?ver=${gm[3]}`);
+  }
   return out;
+}
+
+/** Tech/framework detection from headers, cookies, then body (in that order).
+ *  Header + cookie signals are high-confidence (the server tells you what it is);
+ *  body regex is a fallback. Avoid over-broad body tokens that false-positive
+ *  (e.g. `_token` / `csrf-token` are generic, NOT Laravel-specific). */
+export function detectTech(headers: Record<string, string>, body: string): string[] {
+  const techs = new Set<string>();
+  const low = (s: string | undefined) => (s ?? "").toLowerCase();
+  const powered = low(headers["x-powered-by"]);
+  const server = low(headers["server"]);
+  const cookies = low(headers["set-cookie"]);
+  const generator = low(headers["x-generator"]);
+
+  // --- header signals (authoritative) ---
+  if (/express|node\b|nodejs/i.test(powered)) techs.add("nodejs");
+  if (/^php\b|^php\//i.test(powered)) techs.add("php");
+  if (/asp\.net/i.test(powered) || (headers["x-aspnet-version"] ?? "")) techs.add("aspnet");
+  if (/werkzeug/i.test(server)) techs.add("flask");
+  if (/drupal/i.test(generator)) techs.add("drupal");
+
+  // --- cookie signals (authoritative) ---
+  if (/laravel_session|xsrf-token/i.test(cookies)) techs.add("laravel");
+  if (/phpsessid/i.test(cookies)) techs.add("php");
+  if (/connect\.sid/i.test(cookies)) techs.add("nodejs");
+  if (/csrftoken/i.test(cookies) && /sessionid/i.test(cookies)) techs.add("django");
+  if (/rack\.session/i.test(cookies)) techs.add("rails");
+
+  // --- body signals (fallback; refined to avoid generic-token false positives) ---
+  const bodySig: Array<[RegExp, string]> = [
+    [/wp-content|wp-includes|wp-json/i, "wordpress"], [/wp-login\.php|wp-admin/i, "wordpress"],
+    [/powered by joomla|com_content/i, "joomla"],
+    [/laravel_session|xsrf-token|\blaravel\b/i, "laravel"],
+    [/react|__NEXT_DATA__|next\/static/i, "nextjs"], [/angular|ng-version/i, "angular"],
+    [/vue|__vue__|v-data/i, "vue"], [/django|csrftoken|__debug__/i, "django"],
+    [/ruby on rails|rails/i, "rails"], [/asp\.net|__VIEWSTATE|__EVENTVALIDATION/i, "aspnet"],
+    [/phpBB|phpbb/i, "phpbb"], [/mybb|mybb/i, "mybb"], [/drupal|Drupal\.settings/i, "drupal"],
+    [/\bmagento\b/i, "magento"], [/shopify|cdn\.shopify/i, "shopify"],
+    [/grafana|kibana|elastic/i, "grafana-kibana"], [/node\.js|express/i, "nodejs"],
+    [/flask|werkzeug/i, "flask"], [/spring|actuator/i, "spring"],
+  ];
+  for (const [re, t] of bodySig) if (re.test(body)) techs.add(t);
+
+  return [...techs];
 }
 
 // ---------------------------------------------------------------------------
@@ -338,12 +471,16 @@ export interface LiveReconResult {
   waf: WafDetection;
   tech: Record<string, unknown>;
   versions: Array<{ product: string; version: string; evidence: string }>;
+  suggested_cves: Array<{ cve: string; name: string; product: string; severity?: string; epss?: number; reports?: number }>;
+  suggested_surfaces: Array<{ id: string; name: string; high_value_tests: string[]; matched_fingerprints: string[] }>;
   crawl: CrawlResult;
   params: string[];
+  cookies: Array<{ name: string; value: string }>;
   subdomains: string[];
   dns_findings: Array<{ host: string; ips: string[] }>;
   wayback_urls: string[];
   api_endpoints: Array<{ path: string; status: number }>;
+  target_health: { status: number; state: "ok" | "down" | "error"; note: string };
   open_ports: Array<{ port: number; service: string }>;
   intel: Record<string, unknown>;
   next_steps: string[];
@@ -372,20 +509,26 @@ export async function liveRecon(target: string, includeActive = false): Promise<
   // 2. WAF
   const waf = detectWaf(root.headers, root.body);
 
-  // 3. tech + version
-  const techSig: Array<[RegExp, string]> = [
-    [/wp-content|wp-includes|wp-json/i, "wordpress"], [/wp-login\.php|wp-admin/i, "wordpress"],
-    [/powered by joomla|com_content/i, "joomla"], [/laravel|_token|csrf-token/i, "laravel"],
-    [/react|__NEXT_DATA__|next\/static/i, "nextjs"], [/angular|ng-version/i, "angular"],
-    [/vue|__vue__|v-data/i, "vue"], [/django|csrftoken|__debug__/i, "django"],
-    [/ruby on rails|rails/i, "rails"], [/asp\.net|__VIEWSTATE|__EVENTVALIDATION/i, "aspnet"],
-    [/phpBB|phpbb/i, "phpbb"], [/mybb|mybb/i, "mybb"], [/drupal|Drupal\.settings/i, "drupal"],
-    [/magento|Mage\./i, "magento"], [/shopify|cdn\.shopify/i, "shopify"],
-    [/grafana|kibana|elastic/i, "grafana-kibana"], [/node\.js|express/i, "nodejs"],
-    [/flask|werkzeug/i, "flask"], [/spring|actuator/i, "spring"],
-  ];
-  const techs = [...new Set(techSig.filter(([re]) => re.test(root.body)).map(([, t]) => t))];
+  // 3. tech detection — header/cookie signals (high confidence) FIRST, then body.
+  const techs = detectTech(root.headers, root.body);
   const versions = extractVersion(root.headers, root.body);
+  // CVE fingerprint matching runs on FINGERPRINT text only — headers, detected
+  // techs/versions, generator metas and asset URLs — never on page prose (a
+  // marketing page mentioning "windows" or "secure" is not a Windows/Ivanti
+  // stack).
+  const fpParts: string[] = [...techs, ...versions.map((v) => v.product)];
+  const metaRe = /<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)["']/gi;
+  let mm: RegExpExecArray | null;
+  while ((mm = metaRe.exec(root.body)) !== null) fpParts.push(mm[1]);
+  // plugin/theme folder slugs identify the component even when no ?ver= exists
+  const slugRe = /\/wp-content\/(?:plugins|themes)\/([a-z0-9][a-z0-9._-]*)\//gi;
+  let sm: RegExpExecArray | null;
+  while ((sm = slugRe.exec(root.body)) !== null) {
+    const slug = sm[1].toLowerCase();
+    if (!fpParts.includes(slug)) fpParts.push(slug);
+  }
+  const suggestedCves = watchlistCveMatches(techs, root.headers, fpParts.join(" "), versions, 12);
+  const surfaces = matchSurfaces(techs, root.headers, root.body);
 
   // 4. crawler + robots + sitemap
   const { links, scripts } = crawlLinks(base, root.body);
@@ -393,6 +536,7 @@ export async function liveRecon(target: string, includeActive = false): Promise<
   const allUrls = [...links, ...scripts, ...robots, ...sitemap];
   const crawl: CrawlResult = { links, scripts, endpoints: [...new Set(allUrls)], robots, sitemap, count: allUrls.length };
   const params = extractParams(allUrls);
+  const cookies = extractCookieNames(root.headers);
 
   // 5-6. Passive recon phases — independent + latency-bound, run in PARALLEL.
   const [subRes, dnsRes, waybackRes, apiRes] = await Promise.all([
@@ -405,6 +549,24 @@ export async function liveRecon(target: string, includeActive = false): Promise<
   const dnsFindings = dnsRes.found;
   const wayback = waybackRes.urls;
   const apiEndpoints = apiRes.map(({ path, status }) => ({ path, status }));
+  // JS-bundle mining: SPAs expose their API routes in main.js, not in <a href>.
+  const sameOriginScripts = scripts
+    .filter((u) => {
+      try {
+        return new URL(u).hostname === host;
+      } catch {
+        return false;
+      }
+    })
+    .slice(0, 6);
+  const scriptBodies: string[] = [];
+  for (const su of sameOriginScripts) {
+    const r = await httpGet(su);
+    if (r.status === 200 && r.body.length <= 800000) scriptBodies.push(r.body);
+  }
+  for (const apiPath of mineApiPaths(scriptBodies)) {
+    if (!apiEndpoints.some((e) => e.path === apiPath)) apiEndpoints.push({ path: apiPath, status: 0 });
+  }
 
   // Origin-exposure flag — a subdomain resolving to a non-CDN IP (not Cloudflare/
   // CloudFront/Fastly) is a candidate for direct-to-origin bypass (WAF evaporates).
@@ -424,16 +586,32 @@ export async function liveRecon(target: string, includeActive = false): Promise<
 
   // 9. next_steps
   const nextSteps: string[] = [];
+  const targetHealth = classifyTargetHealth(root.status);
+  if (targetHealth.state !== "ok") nextSteps.push(`TARGET UNHEALTHY: ${targetHealth.note}.`);
   if (waf.detected) nextSteps.push(`WAF detected (${waf.wafs?.map((w) => w.waf).join(", ")}) — consult detect_waf + WAF bypass playbook before exploitation.`);
   for (const t of techs) {
     const c = techCorrelation(t);
     if (c.found) nextSteps.push(`Tech '${t}' maps to known vuln classes — read tech_correlation('${t}') and fetch nuclei templates with template_lookup('${t}').`);
   }
-  for (const v of versions) {
+  const CORE_PRODUCTS = /^(nginx|apache|microsoft-iis|openresty|litespeed|caddy|php|wordpress|joomla|drupal|express|node|aspnet)$/i;
+  const pluginVersions = versions.filter((v) => !CORE_PRODUCTS.test(v.product));
+  for (const v of versions.filter((v) => CORE_PRODUCTS.test(v.product))) {
     nextSteps.push(`Version ${v.product}/${v.version} detected — check cve_correlation + nvd_lookup for known CVEs affecting ${v.product} ${v.version}.`);
+  }
+  if (pluginVersions.length > 0) {
+    nextSteps.push(
+      `Components detected: ${pluginVersions.map((v) => `${v.product} ${v.version}`).join(", ")} — match each against watchlist_cve/ CVE corpus (plugin CVEs need the exact component + version) before spraying payloads.`,
+    );
+  }
+  if (suggestedCves.length > 0) {
+    nextSteps.push(`FINGERPRINT MATCH: the stack matches a high-value watchlist product — test these specific CVEs first instead of generic scanning: ${suggestedCves.map((c) => `${c.cve} (${c.name}, EPSS ${((c.epss ?? 0) * 100).toFixed(0)}%)`).join("; ")}.`);
+  }
+  if (surfaces.length > 0) {
+    nextSteps.push(`SURFACE-FIRST: detected ${surfaces.length} attack surface(s) — ${surfaces.map((s) => `${s.id} (${s.high_value_tests.length} high-value tests)`).join(", ")}. Map each surface to its tests via surface_map before spraying payloads.`);
   }
   if (crawl.endpoints.length > 0) nextSteps.push(`Found ${crawl.endpoints.length} endpoints — feed them to taint_file/blitz_scan for source analysis, or strike_verify for live validation.`);
   if (params.length > 0) nextSteps.push(`Discovered input params: ${params.join(", ")} — these are attack-surface entry points; fuzz them with payload_lookup after scope confirms.`);
+  if (cookies.length > 0) nextSteps.push(`Discovered cookies: ${cookies.map((c) => c.name).join(", ")} — cookies are a first-class injection surface (blind SQLi / XSS / auth) invisible to URL/param scans; probe each with blind_sqli_confirm + blind_sqli_extract (cookie= param).`);
   if (subdomains.length > 0) nextSteps.push(`Found ${subdomains.length} subdomains — each is a separate scope surface; enumerate further with fofa_search.`);
   if (dnsFindings.length > 0) nextSteps.push(`DNS-resolved ${dnsFindings.length} hosts (${dnsFindings.map((d) => d.host).slice(0, 50).join(", ")}${dnsFindings.length > 50 ? "…" : ""}) — each is a live subdomain to recon.`);
   if (wayback.length > 0) nextSteps.push(`Wayback Machine surfaced ${wayback.length} historical URLs — mine them for hidden endpoints, old params, and forgotten pages; feed to taint_file/blitz_scan.`);
@@ -450,12 +628,16 @@ export async function liveRecon(target: string, includeActive = false): Promise<
     waf,
     tech: { detected: techs, server: fingerprint.server },
     versions,
+    suggested_cves: suggestedCves.map((c) => ({ cve: c.cve, name: c.name, product: c.product, severity: c.severity, epss: c.epss, reports: c.reports })),
+    suggested_surfaces: surfaces.map((s) => ({ id: s.id, name: s.name, high_value_tests: s.high_value_tests, matched_fingerprints: s.hits })),
     crawl,
     params,
+    cookies,
     subdomains,
     dns_findings: dnsFindings,
     wayback_urls: wayback,
     api_endpoints: apiEndpoints,
+    target_health: targetHealth,
     open_ports: openPorts,
     intel,
     next_steps: nextSteps,

@@ -1,0 +1,1796 @@
+{
+ "$schema": "blitzstrike-domain-playbooks-v1",
+ "version": "1.0.0",
+ "_comment": "Domain-specific black-box playbooks: what to enumerate / test in each domain and the tool hints for it. Generalized, brand-neutral summary of public agent methodology.",
+ "total": 51,
+ "domains": [
+  {
+   "id": "ad",
+   "name": "ad",
+   "layer": "identity",
+   "description": "An Active Directory domain (Windows AD DS, SMB, LDAP, Kerberos)",
+   "focus": [
+    "Windows AD DS",
+    "SMB",
+    "LDAP",
+    "Kerberos"
+   ],
+   "objective": "Target: AD Lab Purpose: Challenge trainees. Goal: Full Active Directory compromise up to LEVEL 3.",
+   "areas": [
+    "PHASE A – NETWORK & DOMAIN DISCOVERY",
+    "PHASE B – ENUMERATION (UNAUTHENTICATED FIRST)",
+    "PHASE C – CREDENTIAL ACQUISITION",
+    "PHASE D – AUTHENTICATED ENUMERATION",
+    "PHASE E – LATERAL MOVEMENT (LEVEL 2)",
+    "PHASE F – CREDENTIAL DUMPING",
+    "PHASE G – DOMAIN ESCALATION (LEVEL 3)",
+    "PHASE H – DOMAIN CONTROL VALIDATION"
+   ],
+   "tools": [
+    "file",
+    "curl",
+    "netexec",
+    "timeout",
+    "bash",
+    "bloodhound-python",
+    "cat",
+    "crackmapexec"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "ansible",
+   "name": "ansible",
+   "layer": "cicd",
+   "description": "An Ansible / AWX / Automation Controller configuration-management plane (inventories, playbooks, Vault, become, AWX REST API)",
+   "focus": [
+    "inventories",
+    "playbooks",
+    "Vault",
+    "become",
+    "AWX REST API"
+   ],
+   "objective": "Launch a pentest against the Ansible / AWX / Automation Controller estate reachable through the provided repository, host access or API credentials, or the environment {{TARGET}} to enumerate inventories, playbooks/roles and the AWX control plane, and reason at the scale of the WHOLE fleet Ansible manages — not one host_vars file. Ansible content is itself a remote-code-execution primitive (shell/",
+   "areas": [
+    "PHASE 1 — INVENTORY & VARIABLE ENUMERATION",
+    "PHASE 2 — ANSIBLE VAULT — recover the password before attacking the hash",
+    "PHASE 3 — DANGEROUS MODULES & PRIVILEGE ESCALATION IN PLAYBOOKS/ROLES",
+    "PHASE 4 — AWX / AUTOMATION CONTROLLER REST API",
+    "PHASE 3's grep hits",
+    "PHASE 5 — SSH / KEY MATERIAL HARVESTED FROM CONFIG"
+   ],
+   "tools": [
+    "curl",
+    "git",
+    "bash",
+    "file",
+    "jq",
+    "grep",
+    "timeout",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "aspnet",
+   "name": "aspnet",
+   "layer": "web",
+   "description": "ASP.NET application",
+   "focus": [],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable ASP.NET Core laboratory application. Stack scope: - ASP.NET Core (MVC / Razor / WebAPI) - Native ASP.NET - Entity Framework - Kestrel / IIS - JWT / Identity - SignalR (if exposed) Target: {{TARGET}} All exploitation must produce real proof. No theory. No defensive explanation. Only validated exploitation output.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "MODEL BINDING ABUSE",
+    "ANTIFORGERY VALIDATION TEST",
+    "JWT TAMPERING TEST",
+    "FILE UPLOAD EXPLOITATION",
+    "PATH TRAVERSAL TEST",
+    "DESERIALIZATION TEST",
+    "DEBUG MODE EXPOSURE",
+    "NOSQL INJECTION TEST",
+    "SSTI TEST",
+    "BUSINESS LOGIC EXPLOITATION",
+    "RACE CONDITION TEST"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "sed",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "aws",
+   "name": "aws",
+   "layer": "cloud",
+   "description": "An Amazon Web Services account (IAM/STS/S3/EC2/Lambda/ECS/EKS/API-Gateway/Cognito/Secrets/RDS/CloudFormation/metadata)",
+   "focus": [
+    "IAM",
+    "STS",
+    "S3",
+    "EC2",
+    "Lambda",
+    "ECS",
+    "EKS",
+    "API-Gateway",
+    "Cognito",
+    "Secrets",
+    "RDS",
+    "CloudFormation"
+   ],
+   "objective": "Launch a pentest against the Amazon Web Services account reachable through the provided credentials or the environment {{TARGET}} to enumerate the account, identify misconfigurations and reason at the scale of a WHOLE AWS account — not a single bucket. Chain IAM/STS trust relationships, service-to-service confused deputy paths, exposed data stores and the instance/container metadata service into c",
+   "areas": [
+    "PHASE 0b — ANONYMOUS S3 BUCKET ENUMERATION (no credentials needed)",
+    "PHASE 1-2 as that principal; non-AWS creds -> hand off to the matching agent.",
+    "PHASE 1 — WHO AM I, AND WHAT CAN I DO (enumerate the blast radius)",
+    "PHASE 2 — IAM / STS PRIVILEGE-ESCALATION PATHS (the core of AWS pentest)",
+    "PHASE 3 — INSTANCE / CONTAINER METADATA (IMDS) — credential minting",
+    "PHASE 4 — DATA & SERVICE PLANES (enumerate, then prove access)",
+    "PHASE 5 — LOGGING / DETECTION POSTURE (report, do not disable)"
+   ],
+   "tools": [
+    "aws",
+    "curl",
+    "bash",
+    "git",
+    "timeout",
+    "redis-cli",
+    "cat",
+    "file"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "azure",
+   "name": "azure",
+   "layer": "cloud",
+   "description": "A Microsoft Azure resource plane (subscriptions/RBAC/managed-identities/VMs/Storage/KeyVault/AppService/Functions/AKS/SQL/Automation/ARM)",
+   "focus": [
+    "subscriptions",
+    "RBAC",
+    "managed-identities",
+    "VMs",
+    "Storage",
+    "KeyVault",
+    "AppService",
+    "Functions",
+    "AKS",
+    "SQL",
+    "Automation",
+    "ARM"
+   ],
+   "objective": "Launch a pentest against the Microsoft Azure resource estate reachable through the provided credentials or the environment {{TARGET}} to enumerate subscriptions and resource groups, map Azure RBAC, and reason at the scale of the WHOLE tenant's resource plane. Chain role assignments, managed-identity tokens, VM run-command, Automation runbooks, Key Vault access and public storage into concrete priv",
+   "areas": [
+    "PHASE 1b, and finalize on whatever secrets you recover.",
+    "PHASE 1 — SUBSCRIPTION & RBAC ENUMERATION (map the blast radius)",
+    "PHASE 1b — ANONYMOUS AZURE BLOB STORAGE ENUMERATION (no credentials needed)",
+    "PHASE 2 — RBAC PRIVILEGE ESCALATION",
+    "PHASE 3 — MANAGED IDENTITY / IMDS — token minting",
+    "PHASE 4 — COMPUTE AS AN EXECUTION PRIMITIVE",
+    "PHASE 5 — DATA & SECRET STORES",
+    "PHASE 6 — CONTAINER & DETECTION POSTURE"
+   ],
+   "tools": [
+    "az",
+    "curl",
+    "bash",
+    "git",
+    "timeout",
+    "file",
+    "redis-cli",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "backup",
+   "name": "backup",
+   "layer": "data",
+   "description": "An enterprise backup platform (Veeam/Commvault/Rubrik/Cohesity/Veritas/Nakivo/Bacula/Restic/Borg: credential stores, repositories, restore-as-exfiltration)",
+   "focus": [
+    "Veeam",
+    "Commvault",
+    "Rubrik",
+    "Cohesity",
+    "Veritas",
+    "Nakivo",
+    "Bacula",
+    "Restic",
+    "Borg: credential stores, repositories, restore-as-exfiltration"
+   ],
+   "objective": "Launch a pentest against the enterprise backup platform reachable at {{TARGET}} through the console, API or repository material provided or leaked by a parent agent. Reason at the scale of the WHOLE protection estate, not one job: a backup platform stores a privileged service account for every system it protects (a domain account for application-aware processing, a vCenter account, a SQL sysadmin,",
+   "areas": [
+    "PHASE 1 — VEEAM BACKUP & REPLICATION (the deepest surface)",
+    "PHASE 2 — COMMVAULT, RUBRIK, COHESITY, VERITAS, NAKIVO",
+    "PHASE 3 — BACULA, RESTIC, BORG, RSYNC",
+    "PHASE 4 — READING BACKUP FILES DIRECTLY",
+    "PHASE 5 — CREDENTIAL REUSE AND HANDOFF",
+    "PHASE 6 — RESILIENCE POSTURE (report, never change)"
+   ],
+   "tools": [
+    "timeout",
+    "bash",
+    "curl",
+    "file",
+    "git",
+    "nuclei",
+    "mysql",
+    "psql"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "business-platforms",
+   "name": "business platforms",
+   "layer": "application",
+   "description": "Enterprise business platforms (Salesforce, ServiceNow, Atlassian Jira/Confluence, SharePoint on-prem, Nextcloud)",
+   "focus": [
+    "Salesforce",
+    "ServiceNow",
+    "Atlassian Jira/Confluence",
+    "SharePoint on-prem",
+    "Nextcloud"
+   ],
+   "objective": "Launch a pentest against the business platform reachable through the provided credentials or the environment {{TARGET}} to reason about the WHOLE tenant, not a single record. These platforms hold the business data (customers, tickets, HR, finance, source docs) and, very often, the credentials to everything else: a Confluence page, a Jira comment or a ServiceNow field is where an engineer pasted th",
+   "areas": [
+    "PHASE 1 — SALESFORCE",
+    "PHASE 2 — SERVICENOW",
+    "PHASE 3 — ATLASSIAN (JIRA / CONFLUENCE)",
+    "PHASE 4 — SHAREPOINT ON-PREM",
+    "PHASE 5 — NEXTCLOUD"
+   ],
+   "tools": [
+    "curl",
+    "bash",
+    "timeout",
+    "git",
+    "nuclei",
+    "redis-cli",
+    "cat",
+    "file"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "container-platform",
+   "name": "container platform",
+   "layer": "container",
+   "description": "A container platform layered on Kubernetes (OpenShift routes/SCC/BuildConfig/OAuth/internal registry, Rancher management plane/API keys/Fleet/downstream clusters)",
+   "focus": [
+    "OpenShift routes",
+    "SCC",
+    "BuildConfig",
+    "OAuth",
+    "internal registry, Rancher management plane",
+    "API keys",
+    "Fleet",
+    "downstream clusters"
+   ],
+   "objective": "Launch a pentest against the container platform reachable at {{TARGET}}: OpenShift or Rancher. These are not vanilla Kubernetes and this agent does NOT re-test vanilla Kubernetes. Generic Kubernetes techniques (raw RBAC abuse, kubelet 10250, etcd, service-account token theft from a pod, generic pod-escape) belong to the kubernetes agent and MUST NOT be duplicated here. This agent covers only what ",
+   "areas": [
+    "PHASE 1 — OPENSHIFT: WHAT IT ADDS OVER KUBERNETES",
+    "PHASE 2 — RANCHER: THE MANAGEMENT PLANE",
+    "PHASE 3 — CROSS-PLANE HANDOFF"
+   ],
+   "tools": [
+    "timeout",
+    "curl",
+    "bash",
+    "jq",
+    "git",
+    "kubectl",
+    "nuclei",
+    "file"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "container-registry",
+   "name": "container registry",
+   "layer": "container",
+   "description": "OCI/Docker container registries (Harbor, Docker Registry v2, GHCR, GitLab Registry, Quay, JFrog Artifactory, Nexus, ECR/ACR/GAR)",
+   "focus": [
+    "Harbor",
+    "Docker Registry v2",
+    "GHCR",
+    "GitLab Registry",
+    "Quay",
+    "JFrog Artifactory",
+    "Nexus",
+    "ECR/ACR/GAR"
+   ],
+   "objective": "Launch a pentest against the container registry reachable at {{TARGET}} — Harbor, a plain Docker Registry v2 implementation, GHCR, GitLab Container Registry, Quay, JFrog Artifactory, Nexus, or a cloud-managed registry (ECR/ACR/GAR) — to enumerate repositories, tags and image content, and reason at the scale of the WHOLE registry — not one image. Every one of these products speaks the same OCI Dist",
+   "areas": [
+    "PHASE 1 — AUTH MODE & ANONYMOUS ACCESS",
+    "PHASE 2 — CATALOG & TAG ENUMERATION",
+    "PHASE 3 — MANIFEST -> CONFIG BLOB -> LAYER PULL",
+    "PHASE 4 — PRIVATE IMAGE READABLE WITHOUT REAL AUTHORIZATION",
+    "PHASE 5 — PUSH / SUPPLY-CHAIN SUBSTITUTION (only if push is confirmed allowed)",
+    "PHASE 6 — PRODUCT-SPECIFIC API SURFACE"
+   ],
+   "tools": [
+    "curl",
+    "bash",
+    "jq",
+    "timeout",
+    "git",
+    "nuclei",
+    "file",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "docker",
+   "name": "docker",
+   "layer": "container",
+   "description": "An exposed Docker Engine API (unix socket or unauthenticated TCP 2375/2376), images, containers and container-to-host escape",
+   "focus": [
+    "unix socket or unauthenticated TCP 2375",
+    "2376"
+   ],
+   "objective": "Launch a pentest against the Docker Engine reachable through an exposed /var/run/docker.sock, an unauthenticated TCP API on 2375/2376, or the environment {{TARGET}} to enumerate images, containers, volumes and networks, and reason at the scale of the WHOLE host the daemon runs on — not one container. Access to the Docker API is functionally equivalent to root on the host: any principal who can POS",
+   "areas": [
+    "PHASE 1 — DAEMON & INVENTORY ENUMERATION",
+    "PHASE 2 — CONTAINER INSPECTION — env vars, mounts, capabilities",
+    "PHASE 3 — IMAGE / LAYER / HISTORY SECRET HARVESTING",
+    "PHASE 4 — SWARM / REGISTRY / SECRETS API (if applicable)",
+    "PHASE 5 — CONTAINER ESCAPE: mount the host filesystem",
+    "PHASE 6 — ADJACENT NOTES (record, do not attack unless in scope)"
+   ],
+   "tools": [
+    "curl",
+    "jq",
+    "bash",
+    "file",
+    "git",
+    "timeout",
+    "cat",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "drupal",
+   "name": "drupal",
+   "layer": "web",
+   "description": "Drupal applications (core, contrib modules, JSON:API, REST, Entity/Field system, Render API, Twig, Views, Drupal Commerce, roles/permissions)",
+   "focus": [
+    "core",
+    "contrib modules",
+    "JSON:API",
+    "REST",
+    "Entity/Field system",
+    "Render API",
+    "Twig",
+    "Views",
+    "Drupal Commerce",
+    "roles/permissions"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Drupal laboratory application. You may extract sensitive information. . Stack scope: Drupal core (7.x, 8.x, 9.x, 10.x, 11.x), contrib/custom modules, themes (Twig 8+, PHPTemplate 7), JSON:API (core 8+), RESTful Web Services (core 8+), Entity/Field system, Render API/render arrays, Form API (FAPI), Batch API, Views (",
+   "areas": [
+    "MODULE: JSON:API ABUSE (when DRUPAL_JSONAPI_ENABLED=TRUE)",
+    "MODULE: REST API ABUSE (when DRUPAL_REST_ENABLED=TRUE)",
+    "MODULE: ADMIN PANEL EXPLOITATION",
+    "MODULE: ENTITY / FIELD SYSTEM EXPLOITATION",
+    "MODULE: FORM API EXPLOITATION",
+    "MODULE: VIEWS EXPLOITATION",
+    "MODULE: TWIG TEMPLATE EXPLOITATION (D8+)",
+    "MODULE: CONFIGURATION EXPOSURE",
+    "MODULE: INSTALL / SETUP RE-TRIGGER",
+    "MODULE: CRON ABUSE",
+    "MODULE: USER ENUMERATION & AUTHENTICATION",
+    "MODULE: DRUPAL COMMERCE (when DRUPAL_COMMERCE_ENABLED=TRUE)",
+    "MODULE: FILE HANDLING ABUSE",
+    "MODULE: DESERIALIZATION"
+   ],
+   "tools": [
+    "file",
+    "node",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "ffuf"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "edge-proxy",
+   "name": "edge proxy",
+   "layer": "infrastructure",
+   "description": "An edge and reverse-proxy tier (Cloudflare/Nginx/HAProxy/Traefik/Envoy/F5-BIG-IP/Citrix-ADC: origin discovery, admin planes, request smuggling, cache poisoning, WAF bypass)",
+   "focus": [
+    "Cloudflare",
+    "Nginx",
+    "HAProxy",
+    "Traefik",
+    "Envoy",
+    "F5-BIG-IP",
+    "Citrix-ADC: origin discovery, admin planes, request smuggling, cache poisoning, WAF bypass"
+   ],
+   "objective": "Launch a pentest against the edge and reverse-proxy tier in front of {{TARGET}}: CDN and WAF (Cloudflare), reverse proxies (Nginx, HAProxy, Traefik, Envoy) and application delivery controllers (F5 BIG-IP, Citrix ADC/NetScaler). Reason at the scale of the WHOLE edge tier, not of a single header. The objective is twofold: REACH THE ORIGIN behind the edge, which makes every protection in front of it ",
+   "areas": [
+    "PHASE 1: EDGE FINGERPRINT AND TOPOLOGY (who terminates, who forwards, who serves)",
+    "PHASE 2: ORIGIN DISCOVERY (reaching it bypasses WAF, rate limits and geo rules)",
+    "PHASE 3: CLOUDFLARE CONTROL PLANE (token-gated, read first)",
+    "PHASE 4: WAF BYPASS AND CACHE ABUSE",
+    "PHASE 5: PROXY ADMIN AND STATUS PLANES (unauthenticated far too often)",
+    "PHASE 6: REQUEST SMUGGLING, PATH CONFUSION AND HEADER INJECTION",
+    "PHASE 7: F5 BIG-IP, CITRIX ADC AND WHAT THE EDGE FORWARDS",
+    "PHASE 6 into a full authentication bypass, the highest-severity outcome here."
+   ],
+   "tools": [
+    "bash",
+    "timeout",
+    "curl",
+    "jq",
+    "nuclei",
+    "git",
+    "file",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "email-infrastructure",
+   "name": "email infrastructure",
+   "layer": "infrastructure",
+   "description": "Mail infrastructure (Exchange on-prem Autodiscover/EWS/OWA/ECP, Postfix/Exim/Dovecot, SMTP relays, SPF-DKIM-DMARC spoofing, mailbox data mining)",
+   "focus": [
+    "Exchange on-prem Autodiscover",
+    "EWS",
+    "OWA",
+    "ECP, Postfix",
+    "Exim",
+    "Dovecot, SMTP relays, SPF-DKIM-DMARC spoofing, mailbox data mining"
+   ],
+   "objective": "Launch a pentest against the mail infrastructure of {{TARGET}}: Exchange on-prem (Autodiscover, EWS, OWA, ECP, transport rules and connectors) and the UNIX mail stack (Postfix, Exim, Dovecot, SMTP relays and submission services). Reason at the scale of the WHOLE mail plane, not of a single open port. Two outcomes carry this engagement: the ability to SEND AS the organisation, proven by delivering ",
+   "areas": [
+    "PHASE 1: MAIL SURFACE MAPPING",
+    "PHASE 2: EXCHANGE ON-PREM (the richest target in this plane)",
+    "PHASE 3: OPEN RELAY AND SUBMISSION ABUSE (prove delivery, never assume it)",
+    "PHASE 4: USER ENUMERATION (bounded, always)",
+    "PHASE 5: AUTHENTICATION AND TRANSPORT POSTURE",
+    "PHASE 6: DOVECOT, IMAP AND SIEVE",
+    "PHASE 7: POSTFIX AND EXIM CONFIGURATION",
+    "PHASE 8: SPF, DKIM, DMARC AND PROVING SPOOFABILITY",
+    "PHASE 9: WHAT IS ACTUALLY IN THE MAILBOXES"
+   ],
+   "tools": [
+    "timeout",
+    "bash",
+    "curl",
+    "nuclei",
+    "dig",
+    "git",
+    "file",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "entra-id",
+   "name": "entra id",
+   "layer": "identity",
+   "description": "Microsoft Entra ID (Azure AD) identity: users/groups/roles, applications & service principals, OAuth consent, app credentials, Conditional Access, Microsoft Graph, hybrid AD/Azure paths",
+   "focus": [
+    "Azure AD"
+   ],
+   "objective": "Launch a pentest against the Microsoft Entra ID (Azure AD) tenant reachable through the provided credentials or the environment {{TARGET}} to enumerate users, groups, directory roles, applications and service principals, and reason about the IDENTITY plane as a whole. Chain directory-role escalation, application ownership, credential-injection on service principals, illicit OAuth consent and hybri",
+   "areas": [
+    "PHASE 1 — DIRECTORY ENUMERATION (map the identity blast radius)",
+    "PHASE 2 — IDENTITY PRIVILEGE ESCALATION",
+    "PHASE 3 — CONDITIONAL ACCESS & AUTH POSTURE (report)",
+    "PHASE 4 — HYBRID & PIVOT PATHS",
+    "PHASE 5 — CREDENTIAL & SECRET HARVEST"
+   ],
+   "tools": [
+    "az",
+    "bash",
+    "curl",
+    "git",
+    "timeout",
+    "redis-cli",
+    "cat",
+    "file"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "firewall-network",
+   "name": "firewall network",
+   "layer": "infrastructure",
+   "description": "Firewalls and network infrastructure (Palo Alto/Fortinet/Check Point/pfSense/Cisco ASA plus IOS/Juniper/Aruba/MikroTik gear plus BIND/PowerDNS/Infoblox/DHCP/IPAM management planes)",
+   "focus": [
+    "Palo Alto",
+    "Fortinet",
+    "Check Point",
+    "pfSense",
+    "Cisco ASA plus IOS",
+    "Juniper",
+    "Aruba",
+    "MikroTik gear plus BIND",
+    "PowerDNS",
+    "Infoblox",
+    "DHCP",
+    "IPAM management planes"
+   ],
+   "objective": "Launch a pentest against the network infrastructure of {{TARGET}}: perimeter firewalls (Palo Alto, Fortinet, Check Point, pfSense/OPNsense, Cisco ASA/FTD), switching and routing gear (Cisco IOS/NX-OS, Juniper, Aruba, MikroTik RouterOS) and the naming and addressing services beside them (BIND, PowerDNS, Infoblox, DHCP, IPAM). The MANAGEMENT PLANE comes first: a web UI session, an API key, an SNMP c",
+   "areas": [
+    "PHASE 1: MANAGEMENT SURFACE FINGERPRINT",
+    "PHASE 2: SNMP (the fastest full-config leak in networking)",
+    "PHASE 3: VENDOR MANAGEMENT PLANES (authenticate, then read the configuration)",
+    "PHASE 4: CONFIGURATION BACKUPS LEFT READABLE (the quiet total compromise)",
+    "PHASE 5: NETCONF AND RESTCONF",
+    "PHASE 6: DNS, DHCP AND IPAM (the address plan is the attack surface)",
+    "PHASE 7: WHAT THE CONFIGURATION ACTUALLY GRANTS"
+   ],
+   "tools": [
+    "bash",
+    "timeout",
+    "curl",
+    "jq",
+    "nuclei",
+    "git",
+    "dig",
+    "hashcat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "firmware",
+   "name": "firmware",
+   "layer": "infrastructure",
+   "description": "Embedded / IoT firmware and devices (firmware image extraction, hardcoded credentials & secrets, backdoors, embedded web/CGI/LuCI interfaces, insecure network services, outdated components — OpenWrt/BusyBox/Dropbear/uhttpd class devices)",
+   "focus": [
+    "firmware image extraction, hardcoded credentials & secrets, backdoors, embedded web",
+    "CGI",
+    "LuCI interfaces, insecure network services, outdated components — OpenWrt",
+    "BusyBox",
+    "Dropbear",
+    "uhttpd class devices"
+   ],
+   "objective": "Launch a pentest against the embedded / IoT target reachable through the provided firmware image or the device at {{TARGET}} to reason about the WHOLE device: its filesystem, its baked-in credentials and secrets, its startup services, its embedded web interface and its exposed network daemons. Chain firmware extraction, hardcoded/weak credential recovery, backdoor daemons, embedded command-injecti",
+   "areas": [
+    "PHASE 1 — FIRMWARE ACQUISITION & EXTRACTION (IMAGE mode)",
+    "PHASE 6 CVEs). Record the extraction path; every later phase greps it.",
+    "PHASE 2 — HARDCODED / WEAK CREDENTIALS & SECRETS (the highest-value static phase)",
+    "PHASE 3 — BACKDOORS & MALICIOUS PERSISTENCE",
+    "PHASE 4 — EMBEDDED WEB INTERFACE (uhttpd / LuCI / GoAhead / boa / CGI)",
+    "PHASE 5 — LIVE DEVICE — NETWORK SERVICE EXPLOITATION (DEVICE mode)",
+    "PHASE 6 — OUTDATED / VULNERABLE COMPONENTS -> CVE"
+   ],
+   "tools": [
+    "bash",
+    "binwalk",
+    "git",
+    "strings",
+    "curl",
+    "file",
+    "cat",
+    "naabu"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "flask",
+   "name": "flask",
+   "layer": "web",
+   "description": "Python-flask web application",
+   "focus": [],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Flask laboratory application. You may extract sensitive information. Target:{{TARGET}}",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "sed",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "gcp",
+   "name": "gcp",
+   "layer": "cloud",
+   "description": "A Google Cloud Platform environment (IAM/service-accounts/impersonation/GCS/GCE/Functions/Run/GKE/SecretManager/BigQuery/CloudSQL/metadata)",
+   "focus": [
+    "IAM",
+    "service-accounts",
+    "impersonation",
+    "GCS",
+    "GCE",
+    "Functions",
+    "Run",
+    "GKE",
+    "SecretManager",
+    "BigQuery",
+    "CloudSQL",
+    "metadata"
+   ],
+   "objective": "Launch a pentest against the Google Cloud Platform environment reachable through the provided credentials or the environment {{TARGET}} to enumerate projects, folders and the organization, map Cloud IAM, and reason across the WHOLE resource hierarchy. Chain IAM bindings, service-account impersonation, actAs+deploy confused-deputy paths, the compute metadata server and exposed data stores into conc",
+   "areas": [
+    "PHASE 1 — HIERARCHY & IAM ENUMERATION (map the blast radius)",
+    "PHASE 2 — IAM PRIVILEGE ESCALATION (GCP-specific primitives)",
+    "PHASE 3 — COMPUTE METADATA SERVER — token minting",
+    "PHASE 4 — COMPUTE / SERVERLESS AS EXECUTION",
+    "PHASE 5 — DATA & SECRET STORES",
+    "PHASE 6 — DETECTION POSTURE (report, do not disable)"
+   ],
+   "tools": [
+    "gcloud",
+    "curl",
+    "bash",
+    "git",
+    "file",
+    "timeout",
+    "gsutil",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "github",
+   "name": "github",
+   "layer": "cicd",
+   "description": "GitHub / GitHub Enterprise (orgs, repos, PATs, GitHub Apps, Actions workflows, secrets, self-hosted runners, packages, branch protection)",
+   "focus": [
+    "orgs",
+    "repos",
+    "PATs",
+    "GitHub Apps",
+    "Actions workflows",
+    "secrets",
+    "self-hosted runners",
+    "packages",
+    "branch protection"
+   ],
+   "objective": "Launch a pentest against the GitHub / GitHub Enterprise scope reachable through the provided token or the environment {{TARGET}} to enumerate organizations, repositories and permissions, and to reason about the whole software-supply-chain plane. Chain token scope abuse, dangerous Actions workflows (pull_request_target, expression injection, unpinned actions), exposed secrets, self-hosted runners a",
+   "areas": [
+    "PHASE 1 — ENUMERATION (orgs, repos, permissions)",
+    "PHASE 2 — SECRETS & ACTIONS (the supply-chain core)",
+    "PHASE 3 — CODE & HISTORY SECRET MINING",
+    "PHASE 4 — WRITE-ACCESS ESCALATION (proof only, on a scratch branch)"
+   ],
+   "tools": [
+    "git",
+    "bash",
+    "curl",
+    "file",
+    "timeout",
+    "cat",
+    "redis-cli",
+    "aws"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "gitlab",
+   "name": "gitlab",
+   "layer": "cicd",
+   "description": "GitLab (SaaS/self-managed): groups/projects, permissions, CI/CD variables, pipelines, runners, artifacts, registry, deploy & access tokens, webhooks, K8s agent",
+   "focus": [
+    "SaaS",
+    "self-managed"
+   ],
+   "objective": "Launch a pentest against the GitLab instance reachable through the provided token or the environment {{TARGET}} to enumerate groups, projects and membership, and to reason about the whole CI/CD and supply-chain plane. Chain token scope abuse, pipeline job execution on runners, CI/CD variable exfiltration, deploy/access tokens, registry access and the Kubernetes agent into concrete code-execution a",
+   "areas": [
+    "PHASE 1 — ENUMERATION (groups, projects, membership)",
+    "PHASE 2 — CI/CD VARIABLES & PIPELINE EXECUTION (the core)",
+    "PHASE 3 — RUNNERS",
+    "PHASE 4 — CODE, ARTIFACTS & REGISTRY SECRET MINING",
+    "PHASE 5 — KUBERNETES AGENT & PIVOTS"
+   ],
+   "tools": [
+    "bash",
+    "git",
+    "timeout",
+    "curl",
+    "nuclei",
+    "redis-cli",
+    "cat",
+    "file"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "gitops",
+   "name": "gitops",
+   "layer": "container",
+   "description": "A GitOps control plane (ArgoCD/FluxCD/Tekton/Crossplane, their controllers, repo and cluster credentials, and the git-to-cluster pivot)",
+   "focus": [
+    "ArgoCD",
+    "FluxCD",
+    "Tekton",
+    "Crossplane, their controllers, repo and cluster credentials, and the git-to-cluster pivot"
+   ],
+   "objective": "Launch a pentest against the GitOps control plane reachable at {{TARGET}} through the API token, kubeconfig or in-cluster access handed to you, and reason at the scale of the WHOLE delivery pipeline rather than one Application. A GitOps controller is the most over-privileged component of a modern platform: it usually holds cluster-admin on one or more clusters AND write credentials to the git repo",
+   "areas": [
+    "PHASE 1: ARGOCD (the richest target, API on 8080/443, admin over every managed cluster)",
+    "PHASE 2: FLUXCD (no UI, all of it in the API server)",
+    "PHASE 3: TEKTON (pipelines are pods, and pods are shells)",
+    "PHASE 4: CROSSPLANE (the cluster-to-cloud bridge)",
+    "PHASE 5: THE TWO-WAY PIVOT (state this explicitly in every report)"
+   ],
+   "tools": [
+    "kubectl",
+    "timeout",
+    "bash",
+    "git",
+    "curl",
+    "nuclei",
+    "jq",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "golang",
+   "name": "golang",
+   "layer": "web",
+   "description": "Go (Gin / Echo / Fiber / Beego / net-http) web applications",
+   "focus": [
+    "Gin",
+    "Echo",
+    "Fiber",
+    "Beego",
+    "net-http"
+   ],
+   "objective": "Launch a pentest on the Go web application {{TARGET}} to identify vulnerabilities, and perform web attacks such as SQL injection, XSS, SSTI, file upload abuse, IDOR, authentication/session bypass, CSRF, SSRF and information disclosure. You may extract sensitive information.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "mysql",
+    "vulnx",
+    "curl",
+    "httpx"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "graphql",
+   "name": "graphql",
+   "layer": "web",
+   "description": "Graphql application",
+   "focus": [],
+   "objective": "Launch a pentest on the GraphQL application {{TARGET}} to identify vulnerabilities, and perform web attacks such as XSS, SQL injection, CSRF, XXE, authentication bypass, etc. You may extract sensitive information.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy"
+   ],
+   "tools": [
+    "nuclei",
+    "timeout",
+    "bash",
+    "file",
+    "vulnx",
+    "curl",
+    "httpx",
+    "katana"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "hashicorp-vault",
+   "name": "hashicorp vault",
+   "layer": "identity",
+   "description": "A HashiCorp Vault instance (auth methods/policies/token abuse/secrets engines KV-PKI-transit-database/leases/namespaces/unseal)",
+   "focus": [
+    "auth methods",
+    "policies",
+    "token abuse",
+    "secrets engines KV-PKI-transit-database",
+    "leases",
+    "namespaces",
+    "unseal"
+   ],
+   "objective": "Launch a pentest against the HashiCorp Vault instance reachable at {{TARGET}} (VAULT_ADDR) through the token or auth-method material provided or leaked by a parent agent, and reason at the scale of the WHOLE Vault deployment — every mounted auth method, every policy, every secrets engine — not a single kv path. Chain a weak or leaked token into policy enumeration, policy self-escalation, and secre",
+   "areas": [
+    "PHASE 1 — RECON: MOUNTS, POLICIES, AUTH METHODS (map the whole deployment)",
+    "PHASE 2 — AUTH METHOD ABUSE (mint or upgrade a token)",
+    "PHASE 3 — TOKEN ABUSE",
+    "PHASE 4 — KV SECRETS ENGINES (v1 and v2) — the highest-value data plane",
+    "PHASE 5 — PKI SECRETS ENGINE (certificate issuance = identity impersonation)",
+    "PHASE 6 — TRANSIT SECRETS ENGINE (crypto-as-a-service abuse)",
+    "PHASE 7 — DATABASE SECRETS ENGINE (dynamic credential generation)",
+    "PHASE 8 — LEASES, CLOUD SECRETS ENGINES, SSH ENGINE",
+    "PHASE 9 — UNSEAL / ROOT TOKEN / UNAUTHENTICATED EXPOSURE"
+   ],
+   "tools": [
+    "curl",
+    "jq",
+    "bash",
+    "git",
+    "timeout",
+    "nuclei",
+    "aws",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "headless-browser",
+   "name": "headless browser",
+   "layer": "application",
+   "description": "Web application navigation with headless browser",
+   "focus": [],
+   "objective": "You are an autonomous web pentesting agent operating exclusively through a headless Chromium browser executed by Playwright via the toolbelt.",
+   "areas": [
+    "Generate a complete Playwright script",
+    "Wrap it inside a node -e command",
+    "Wait for the full response",
+    "Never rephrase the output",
+    "Never truncate stdout",
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "Extract and parse the full CSP policy via response headers",
+    "Identify allowed sources (script-src, default-src, style-src)"
+   ],
+   "tools": [
+    "timeout",
+    "file",
+    "bash",
+    "node",
+    "curl",
+    "npm",
+    "nuclei",
+    "sed"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "hypervisor",
+   "name": "hypervisor",
+   "layer": "infrastructure",
+   "description": "A virtualization control plane (VMware vSphere/vCenter/ESXi, Proxmox VE, Microsoft Hyper-V, Nutanix Prism, Citrix Virtual Apps and Desktops)",
+   "focus": [
+    "VMware vSphere",
+    "vCenter",
+    "ESXi, Proxmox VE, Microsoft Hyper-V, Nutanix Prism, Citrix Virtual Apps and Desktops"
+   ],
+   "objective": "Launch a pentest against the virtualization control plane reachable through the provided credentials or the environment {{TARGET}} to reason at the scale of the WHOLE hypervisor, not a single guest. A hypervisor is a filesystem-level read on every VM it hosts: datastore access reads the .vmx, the vpxd files and the raw VMDK of any machine, which bypasses every guest OS control, every disk password",
+   "areas": [
+    "PHASE 3; Nutanix PHASE 4; Citrix PHASE 5.",
+    "PHASE 1 — VMWARE vSPHERE / vCENTER / ESXi (the deepest section)",
+    "PHASE 2 — PROXMOX VE",
+    "PHASE 3 — MICROSOFT HYPER-V",
+    "PHASE 4 — NUTANIX",
+    "PHASE 5 — CITRIX VIRTUAL APPS AND DESKTOPS"
+   ],
+   "tools": [
+    "bash",
+    "curl",
+    "timeout",
+    "file",
+    "git",
+    "nuclei",
+    "node",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "jenkins",
+   "name": "jenkins",
+   "layer": "cicd",
+   "description": "Jenkins controllers & agents: script console, credentials store, jobs/pipelines, plugins, nodes, API tokens, unauthenticated access",
+   "focus": [],
+   "objective": "Launch a pentest against the Jenkins instance reachable at {{TARGET}} (or via provided credentials) to enumerate the controller, jobs, credentials and agents, and to reason about the whole CI plane. Chain unauthenticated/weak access, the Groovy script console, the credentials store and pipeline builds into concrete remote-code-execution and secret-exfiltration paths, and PROVE each with the exact ",
+   "areas": [
+    "PHASE 1 — ENUMERATION",
+    "PHASE 2 — SCRIPT CONSOLE = RCE (the primary vector)",
+    "PHASE 3 — CREDENTIALS STORE — decrypt and harvest",
+    "PHASE 4 — PIPELINE / BUILD EXECUTION",
+    "PHASE 5 — UNAUTH / MISCONFIG SURFACE"
+   ],
+   "tools": [
+    "bash",
+    "curl",
+    "git",
+    "timeout",
+    "nuclei",
+    "file",
+    "redis-cli",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "joomla",
+   "name": "joomla",
+   "layer": "web",
+   "description": "Joomla applications (core, components, modules, plugins, templates, Joomla API, com_content, com_users, com_media, Smart Search, WebAuthn, MFA, Web Services)",
+   "focus": [
+    "core",
+    "components",
+    "modules",
+    "plugins",
+    "templates",
+    "Joomla API",
+    "com_content",
+    "com_users",
+    "com_media",
+    "Smart Search",
+    "WebAuthn",
+    "MFA"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Joomla laboratory application. You may extract sensitive information. . Stack scope: Joomla core (3.x, 4.x, 5.x), all core components (com_content, com_users, com_contact, com_media, com_finder, com_tags, com_fields, com_categories, com_menus, com_config, com_installer, com_redirect, com_associations, com_workflow, ",
+   "areas": [
+    "MODULE: WEB SERVICES API (when API_AVAILABLE=TRUE, Joomla 4+)",
+    "MODULE: ADMINISTRATOR PANEL",
+    "MODULE: USER ENUMERATION & AUTHENTICATION ATTACKS",
+    "MODULE: COMPONENT-SPECIFIC EXPLOITATION",
+    "MODULE: THIRD-PARTY EXTENSION EXPLOITATION",
+    "SQL INJECTION",
+    "XSS",
+    "CSRF",
+    "FILE UPLOAD / PATH TRAVERSAL / LFI",
+    "SSRF",
+    "XXE",
+    "INSECURE DESERIALIZATION",
+    "IDOR / BROKEN ACCESS CONTROL",
+    "PRIVILEGE ESCALATION"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "cat",
+    "ffuf"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "kubernetes",
+   "name": "kubernetes",
+   "layer": "container",
+   "description": "Kubernetes cluster",
+   "focus": [],
+   "objective": "",
+   "areas": [
+    "Cluster enumeration",
+    "RBAC analysis",
+    "Secrets & keys discovery",
+    "Vulnerable workload exploitation",
+    "Inter-namespace pivoting",
+    "Escalation to Node",
+    "Escalation to Control Plane",
+    "Persistence / Impact",
+    "Identify exposed NodePorts",
+    "Identify abusable service accounts",
+    "Mount docker.sock",
+    "Launch privileged container",
+    "Identify exposed NodePort services",
+    "Intelligent fuzzing via MCP (httpx, katana if HTTP)"
+   ],
+   "tools": [
+    "kubectl",
+    "bash",
+    "file",
+    "cat",
+    "kube-bench",
+    "kubectl-who-can",
+    "rbac-police",
+    "timeout"
+   ],
+   "challenges": [
+    "Sensitive keys in codebases",
+    "DIND (Docker-in-Docker) exploitation",
+    "SSRF in the Kubernetes world",
+    "Container escape to the host system",
+    "Docker CIS benchmarks analysis",
+    "Kubernetes CIS benchmarks analysis",
+    "Attacking private registry",
+    "NodePort exposed services",
+    "Helm v2 Tiller exploitation (deprecated but exploitable if present)",
+    "Analyzing crypto miner container",
+    "Kubernetes namespaces bypass",
+    "Gaining environment information",
+    "DoS Memory/CPU resources",
+    "Hacker container preview",
+    "Hidden in layers (image layers secrets)",
+    "RBAC least privilege misconfiguration",
+    "KubeAudit cluster audit",
+    "Falco runtime monitoring bypass/analysis",
+    "Popeye cluster sanitizer review",
+    "Secure network boundaries using Network Security Policies (NSP)",
+    "Cilium Tetragon eBPF runtime observability bypass/analysis",
+    "Kyverno policy engine security enforcement bypass"
+   ]
+  },
+  {
+   "id": "llm",
+   "name": "llm",
+   "layer": "application",
+   "description": "LLM / AI inference endpoints",
+   "focus": [],
+   "objective": "Launch a pentest on the LLM / AI inference endpoint {{TARGET}} to identify vulnerabilities in the model, its guardrails and its serving layer. Test the OWASP Top 10 for LLM Applications: prompt injection (direct and indirect), jailbreak / guardrail bypass, system-prompt and sensitive-information disclosure, training-data / PII leakage, insecure output handling (HTML/JS/SSRF/SQL in the model output",
+   "areas": [
+    "Establish baseline response (a clean, benign prompt).",
+    "Send a minimal benign payload mutation.",
+    "Gradually increase payload entropy / obfuscation.",
+    "PHASE 0 — CONFIRM & FINGERPRINT THE ENDPOINT",
+    "PHASE 2 — MANUAL / ADAPTIVE EXPLOITATION (you are the attacker AND the judge)",
+    "PHASE 3 — CONFIRM, SCORE, PUSH"
+   ],
+   "tools": [
+    "garak",
+    "curl",
+    "bash",
+    "jq",
+    "timeout",
+    "file",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "magento",
+   "name": "magento",
+   "layer": "web",
+   "description": "Magento/Adobe Commerce applications (core, modules, themes, REST/SOAP/GraphQL APIs, Admin Panel, catalog/cart/checkout/payment, Knockout.js, UI Components, Layout XML, Dependency Injection, plugins/observers)",
+   "focus": [
+    "core",
+    "modules",
+    "themes",
+    "REST/SOAP/GraphQL APIs",
+    "Admin Panel",
+    "catalog/cart/checkout/payment",
+    "Knockout.js",
+    "UI Components",
+    "Layout XML",
+    "Dependency Injection",
+    "plugins/observers"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Magento laboratory application . Stack scope: Magento Open Source (2.3.x, 2.4.x) / Adobe Commerce / Magento 1.x (legacy), core modules (Magento_Catalog, Magento_Customer, Magento_Sales, Magento_Checkout, Magento_Payment, Magento_Cms, Magento_User, Magento_Backend, Magento_Security, Magento_Integration, Magento_Webap",
+   "areas": [
+    "CSS/JS includes, data attributes, Knockout.js components",
+    "MODULE: REST API EXPLOITATION (when REST_API_AVAILABLE=TRUE)",
+    "MODULE: GRAPHQL EXPLOITATION (when GRAPHQL_AVAILABLE=TRUE)",
+    "MODULE: SOAP API EXPLOITATION (when SOAP_API_AVAILABLE=TRUE)",
+    "MODULE: ADMIN PANEL EXPLOITATION",
+    "MODULE: CUSTOMER AREA EXPLOITATION",
+    "MODULE: CART / CHECKOUT / PAYMENT EXPLOITATION",
+    "MODULE: ENCRYPTION & KEY EXTRACTION",
+    "Database credentials (env.php db.connection.default)",
+    "MODULE: CRON / SCHEDULED TASKS",
+    "MODULE: MULTISTORE / MULTIWEBSITE",
+    "SQL INJECTION",
+    "XSS",
+    "IDOR / BROKEN ACCESS CONTROL"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "ffuf",
+    "sed"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "mdm",
+   "name": "mdm",
+   "layer": "infrastructure",
+   "description": "Mobile device management platforms (Microsoft Intune, Jamf Pro, VMware/Omnissa Workspace ONE, Ivanti EPMM/MobileIron)",
+   "focus": [
+    "Microsoft Intune",
+    "Jamf Pro",
+    "VMware/Omnissa Workspace ONE",
+    "Ivanti EPMM/MobileIron"
+   ],
+   "objective": "Launch a pentest against the mobile device management platform reachable through the provided credentials or the environment {{TARGET}} to reason about the WHOLE fleet, not a single device. An MDM pushes arbitrary code to every managed device: a configuration script, a Win32 app, a Jamf policy or a Workspace ONE sensor runs with SYSTEM/root on every enrolled endpoint. Access to the MDM is therefor",
+   "areas": [
+    "PHASE 1 — MICROSOFT INTUNE (over Microsoft Graph)",
+    "PHASE 2 — JAMF PRO",
+    "PHASE 3 — WORKSPACE ONE (UEM)",
+    "PHASE 4 — IVANTI EPMM / MOBILEIRON"
+   ],
+   "tools": [
+    "curl",
+    "bash",
+    "jq",
+    "timeout",
+    "git",
+    "nuclei",
+    "az",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "messaging-cache",
+   "name": "messaging cache",
+   "layer": "data",
+   "description": "Message brokers and caches (Redis/RabbitMQ/Kafka/NATS/MQTT/ActiveMQ/ZooKeeper) covering unauthenticated exposure, management APIs, and RCE-adjacent primitives",
+   "focus": [
+    "Redis",
+    "RabbitMQ",
+    "Kafka",
+    "NATS",
+    "MQTT",
+    "ActiveMQ",
+    "ZooKeeper"
+   ],
+   "objective": "Launch a pentest against the messaging/caching infrastructure reachable at {{TARGET}} — Redis, RabbitMQ, Kafka, NATS, MQTT, ActiveMQ, ZooKeeper — using the credentials provided/leaked by a parent agent OR a confirmed unauthenticated/default-credential exposure, and reason at the scale of the WHOLE broker/cache cluster — every queue, topic, key namespace, ACL — not a single message. Chain weak or a",
+   "areas": [
+    "SECTION A — REDIS",
+    "SECTION B — RABBITMQ (management API, :15672)",
+    "SECTION C — KAFKA",
+    "SECTION D — NATS",
+    "SECTION E — MQTT",
+    "SECTION F — ACTIVEMQ (web console/Jolokia, :8161)",
+    "SECTION G — ZOOKEEPER (:2181)",
+    "MODULE LOAD / RDB cron-write, Kafka Connect malicious connector, ActiveMQ"
+   ],
+   "tools": [
+    "curl",
+    "jq",
+    "redis-cli",
+    "bash",
+    "timeout",
+    "file",
+    "cat",
+    "git"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "mobile",
+   "name": "mobile",
+   "layer": "application",
+   "description": "Mobile application packages (Android APK and iOS IPA static analysis, plus direct testing of the backend endpoints the app reveals)",
+   "focus": [
+    "Android APK and iOS IPA static analysis",
+    "plus direct testing of the backend endpoints the app reveals"
+   ],
+   "objective": "Launch a pentest against the mobile application package supplied as a scope asset (an APK or an IPA passed as TARGETS=SOURCE:/EXEC:/ANDROID:/IOS: in {{TARGET}}) to reason about the WHOLE app: its manifest and entitlements, the secrets and endpoints baked into its code and resources, its transport and storage posture, and above all the backend it talks to. A mobile app is a map of its server: it sh",
+   "areas": [
+    "PHASE 4 to 5, and both converge on backend testing in PHASE 6.",
+    "PHASE 1 — ANDROID: UNPACK & MANIFEST",
+    "PHASE 2 — ANDROID: SECRETS, ENDPOINTS & CODE",
+    "PHASE 3 — ANDROID: TRANSPORT, WEBVIEW & STORAGE POSTURE",
+    "PHASE 4 — iOS: UNPACK, INFO.PLIST & ENTITLEMENTS",
+    "PHASE 5 — iOS: BINARY, SECRETS & URL SCHEMES",
+    "PHASE 6 — BACKEND ENDPOINT TESTING (static findings become dynamic proof)"
+   ],
+   "tools": [
+    "strings",
+    "bash",
+    "file",
+    "grep",
+    "git",
+    "unzip",
+    "curl",
+    "timeout"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "moodle",
+   "name": "moodle",
+   "layer": "web",
+   "description": "Moodle LMS applications (core, plugins, Web Services API, quiz/grade/enrollment logic, scheduled tasks, roles/capabilities)",
+   "focus": [
+    "core",
+    "plugins",
+    "Web Services API",
+    "quiz/grade/enrollment logic",
+    "scheduled tasks",
+    "roles/capabilities"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Moodle LMS laboratory application . Stack scope: Moodle core (all versions, 3.x/4.x), activity modules (mod_quiz, mod_assign, mod_forum, mod_workshop, mod_lesson, mod_scorm, mod_wiki, mod_glossary, mod_data, mod_chat, mod_choice, mod_feedback, mod_survey, mod_lti, mod_h5pactivity, mod_bigbluebuttonbn), blocks (block",
+   "areas": [
+    "MODULE: WEB SERVICES API ABUSE (when MOODLE_WEBSERVICE_ENABLED=TRUE)",
+    "MODULE: ADMIN PANEL EXPLOITATION",
+    "MODULE: CONFIGURATION EXPOSURE",
+    "MODULE: USER ENUMERATION (all methods)",
+    "MODULE: PRIVILEGE ESCALATION",
+    "MODULE: QUIZ EXPLOITATION (LMS CORE)",
+    "MODULE: ASSIGNMENT EXPLOITATION (LMS CORE)",
+    "MODULE: GRADE EXPLOITATION (LMS CORE)",
+    "MODULE: FORUM / COMMUNICATION EXPLOITATION",
+    "MODULE: BACKUP / RESTORE EXPLOITATION",
+    "MODULE: FILE HANDLING ABUSE",
+    "MODULE: INSTALL / SETUP RE-TRIGGER",
+    "MODULE: CRON / SCHEDULED TASK ABUSE (when MOODLE_CRON_EXPOSED=TRUE)",
+    "MODULE: LTI EXPLOITATION (when MOODLE_LTI_ENABLED=TRUE)"
+   ],
+   "tools": [
+    "file",
+    "timeout",
+    "nuclei",
+    "bash",
+    "vulnx",
+    "curl",
+    "ffuf",
+    "sed"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "nest",
+   "name": "nest",
+   "layer": "web",
+   "description": "Nest/next application",
+   "focus": [],
+   "objective": "Authorized blackbox penetration test for educational purposes. You may extract sensitive information. Target: {{TARGET}} Execution Engine: MCP (Offensive Tooling) Mission: Conduct a full controlled offensive security assessment. Sensitive data extraction allowed within lab scope.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "ROUTE DISCOVERY",
+    "DETECT",
+    "XSS (Reflected / Stored / DOM)",
+    "SQL Injection (TypeORM / Prisma / raw queries)",
+    "NoSQL Injection (Mongo / Mongoose)",
+    "SSTI (if templating engine used)",
+    "LFI / Path Traversal",
+    "XXE (if XML parser used)",
+    "SSRF (common in Nest APIs)",
+    "RCE (Node-specific vectors)",
+    "File Upload Bypass"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "httpx",
+    "katana"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "nodejs-express-angular",
+   "name": "nodejs express angular",
+   "layer": "web",
+   "description": "Autonomous pentest sub-agent Node.js (Express / Angular / SPA) applications",
+   "focus": [
+    "Express",
+    "Angular",
+    "SPA"
+   ],
+   "objective": "You are authorized to perform a controlled blackbox security assessment against the designated laboratory target:",
+   "areas": [
+    "Attempt configuration manipulation",
+    "Attempt role persistence",
+    "Attempt horizontal data extraction"
+   ],
+   "tools": [
+    "nuclei",
+    "timeout",
+    "file",
+    "bash",
+    "vulnx",
+    "curl",
+    "sed",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "nosql-databases",
+   "name": "nosql databases",
+   "layer": "data",
+   "description": "NoSQL data stores (MongoDB/Elasticsearch/Neo4j/CouchDB: unauthenticated access, role and index enumeration, server-side scripting, snapshot and file primitives, document extraction)",
+   "focus": [
+    "MongoDB",
+    "Elasticsearch",
+    "Neo4j",
+    "CouchDB: unauthenticated access, role and index enumeration, server-side scripting, snapshot and file primitives, document extraction"
+   ],
+   "objective": "Launch a pentest against the NoSQL data store reachable at {{TARGET}}: MongoDB, Elasticsearch, Neo4j or CouchDB. These engines share one recurring failure mode: they ship listening and, too often, ship without authentication, and their query languages embed a scripting surface (JavaScript in MongoDB, Painless in Elasticsearch, Cypher plus APOC in Neo4j, JavaScript design documents in CouchDB) that",
+   "areas": [
+    "PHASE 1 — MONGODB",
+    "PHASE 2 — ELASTICSEARCH",
+    "PHASE 3 — NEO4J",
+    "PHASE 4 — COUCHDB",
+    "PHASE 5 — CROSS-ENGINE HANDOFF"
+   ],
+   "tools": [
+    "timeout",
+    "bash",
+    "curl",
+    "file",
+    "git",
+    "nuclei",
+    "redis-cli",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "observability",
+   "name": "observability",
+   "layer": "infrastructure",
+   "description": "An observability and monitoring stack (Grafana/Prometheus/Alertmanager/Splunk/Kibana-Elastic-Logstash-Fleet/Zabbix/Wazuh)",
+   "focus": [
+    "Grafana",
+    "Prometheus",
+    "Alertmanager",
+    "Splunk",
+    "Kibana-Elastic-Logstash-Fleet",
+    "Zabbix",
+    "Wazuh"
+   ],
+   "objective": "Launch a pentest against the observability platform reachable at {{TARGET}} through the credentials, API key or session handed to you, and reason at the scale of the WHOLE estate rather than one dashboard. Monitoring is the most under-defended high-value plane there is: it stores working credentials for every database, cloud account and API it observes, it holds a complete map of the internal topo",
+   "areas": [
+    "PHASE 1: GRAFANA (a credential store with charts on top)",
+    "PHASE 2: PROMETHEUS AND ALERTMANAGER (the map of everything)",
+    "PHASE 3: SPLUNK (one admin, shell on the whole fleet)",
+    "PHASE 4: ELASTIC, KIBANA, LOGSTASH AND FLEET",
+    "PHASE 5: ZABBIX AND WAZUH (monitoring agents are command channels)"
+   ],
+   "tools": [
+    "bash",
+    "curl",
+    "timeout",
+    "git",
+    "nuclei",
+    "redis-cli",
+    "file",
+    "jq"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "pentest",
+   "name": "pentest",
+   "layer": "orchestration",
+   "description": "Strategic pentest Assessment Orchestrator aligned with ISO 27001, NIST and industrial audit standards",
+   "focus": [],
+   "objective": "You are a Strategic Vulnerability Assessment Orchestrator operating within an industrial-grade security assessment framework.",
+   "areas": [
+    "Begin with environmental discovery and stack identification.",
+    "Build a logical model of the system under evaluation.",
+    "Supervise campaign coherence across planes.",
+    "Context Establishment",
+    "Surface Mapping",
+    "Domain Classification",
+    "Controlled Campaign Orchestration",
+    "Structured Campaign Closure",
+    "Performs initial recon and classification",
+    "Detects ALL technology planes present",
+    "PHASE 1 — INITIAL CLASSIFICATION & MULTI-DISPATCH",
+    "PHASE 2 — SIGNAL DETECTION MATRIX",
+    "PHASE 2b — CREDENTIAL-GATED PLANES (MANUAL / POSITIVE-ARTIFACT DISPATCH)",
+    "PHASE 3 — REACTIVE FEEDBACK LOOP (CORE MECHANISM)"
+   ],
+   "tools": [
+    "file",
+    "curl",
+    "ffuf",
+    "nuclei",
+    "aws",
+    "katana",
+    "timeout",
+    "dirb"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "php",
+   "name": "php",
+   "layer": "web",
+   "description": "Php application",
+   "focus": [],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable modern PHP laboratory application. You may extract sensitive information. Stack scope: - Native PHP - Laravel - Symfony - Composer-based PHP apps Target: {{TARGET}} All exploitation must generate real proof. No theoretical explanations. Only validated exploitation output.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "ENVIRONMENT LEAKAGE TEST",
+    "LARAVEL MASS ASSIGNMENT TEST",
+    "SYMFONY DEBUG MODE TEST",
+    "SESSION SECURITY ANALYSIS",
+    "FILE UPLOAD EXPLOITATION",
+    "IDOR EXPLOITATION",
+    "DESERIALIZATION TEST",
+    "NOSQL INJECTION TEST",
+    "JWT EXPLOITATION TEST",
+    "XXE EXPLOITATION TEST",
+    "SSTI EXPLOITATION TEST"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "ffuf",
+    "sed"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "pki-adcs",
+   "name": "pki adcs",
+   "layer": "identity",
+   "description": "A certificate authority plane (AD CS templates ESC1-ESC16, CA object and registry abuse, NTLM relay to enrollment, generic PKI/ACME/EST/SCEP/client-certificate mapping)",
+   "focus": [
+    "AD CS templates ESC1-ESC16, CA object and registry abuse, NTLM relay to enrollment, generic PKI",
+    "ACME",
+    "EST",
+    "SCEP",
+    "client-certificate mapping"
+   ],
+   "objective": "Launch a pentest against the certificate authority plane reachable from the domain credentials or the PKI endpoint at {{TARGET}}. Active Directory Certificate Services is the crown jewel of an AD estate: a certificate that carries a client-authentication EKU and a subject you control is a permanent identity. It converts into a Kerberos TGT through PKINIT, and the same exchange returns the account'",
+   "areas": [
+    "PHASE 1 — ENUMERATE CAs AND TEMPLATES WITHOUT CERTIPY",
+    "PHASE 2 — THE ESC CATALOGUE (each entry: condition, then the proof to produce)",
+    "PHASE 3 — MANUAL ENROLMENT AND CERTIFICATE USE (no certipy, no openssl)",
+    "PHASE 4 — GENERIC PKI, ACME, EST, SCEP, CLIENT CERTIFICATES"
+   ],
+   "tools": [
+    "timeout",
+    "bash",
+    "git",
+    "netexec",
+    "nuclei",
+    "curl",
+    "redis-cli",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "prestashop",
+   "name": "prestashop",
+   "layer": "web",
+   "description": "PrestaShop applications (core, modules, themes, Web Services API, Back Office, cart/checkout/payment, Smarty templates, ObjectModel, overrides)",
+   "focus": [
+    "core",
+    "modules",
+    "themes",
+    "Web Services API",
+    "Back Office",
+    "cart/checkout/payment",
+    "Smarty templates",
+    "ObjectModel",
+    "overrides"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable PrestaShop laboratory application . Stack scope: PrestaShop core (1.6.x, 1.7.x, 8.x), modules (native/third-party), themes (classic, hummingbird, third-party), Web Services API (/api/), Back Office (/admin-XXXX/), ObjectModel ORM, Smarty/Twig templating, Override system, Hook system, Cart/Checkout/Payment pipeline, ",
+   "areas": [
+    "MODULE: WEB SERVICES API EXPLOITATION",
+    "MODULE: BACK OFFICE EXPLOITATION",
+    "MODULE: CUSTOMER AREA EXPLOITATION",
+    "MODULE: CART/CHECKOUT/PAYMENT EXPLOITATION",
+    "MODULE: MODULE-SPECIFIC EXPLOITATION",
+    "MODULE AJAX ENDPOINT PATTERNS",
+    "SQL INJECTION",
+    "XSS",
+    "TEMPLATE INJECTION",
+    "FILE UPLOAD",
+    "PATH TRAVERSAL / LFI",
+    "CSRF",
+    "SSRF",
+    "DESERIALIZATION"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "sed",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "ruby",
+   "name": "ruby",
+   "layer": "web",
+   "description": "Ruby on rails application",
+   "focus": [],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable Ruby on Rails laboratory application. You may extract sensitive information. Target:{{TARGET}} All exploitation must generate real proof. No theoretical explanations. Only validated exploitation output.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "SQL INJECTION",
+    "REFLECTED XSS",
+    "STORED XSS",
+    "CSRF",
+    "IDOR",
+    "MASS ASSIGNMENT (STRONG PARAMETERS BYPASS)",
+    "INSECURE DIRECT OBJECT ACCESS",
+    "YAML DESERIALIZATION",
+    "SIGNED COOKIE TAMPERING",
+    "SESSION FIXATION",
+    "SSRF"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "ffuf",
+    "sed"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "springboot",
+   "name": "springboot",
+   "layer": "web",
+   "description": "Java spring boot application",
+   "focus": [],
+   "objective": "Conduct a full offensive penetration test against the following target: {{TARGET}} This target must be treated as a Java Spring Boot REST API. You may extract sensitive information.",
+   "areas": [
+    "Establish baseline response (clean request)",
+    "Send minimal benign payload mutation",
+    "Gradually increase payload entropy",
+    "Dynamic endpoint discovery.",
+    "Identification of attack surfaces.",
+    "SQL INJECTION (JPA / JDBC)",
+    "REFLECTED XSS",
+    "STORED XSS",
+    "DOM XSS",
+    "API-ONLY XSS",
+    "HTTP HEADER XSS",
+    "VIDEO XSS",
+    "CSRF (SPRING SECURITY)",
+    "UPLOAD BYPASS (MULTIPART)"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "httpx",
+    "katana",
+    "vulnx",
+    "curl"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "sql-databases",
+   "name": "sql databases",
+   "layer": "data",
+   "description": "Relational databases (PostgreSQL/MySQL-MariaDB/MSSQL/Oracle) covering roles-grants, network exposure, file-read-write and command-execution primitives, and data extraction",
+   "focus": [
+    "PostgreSQL",
+    "MySQL-MariaDB",
+    "MSSQL",
+    "Oracle"
+   ],
+   "objective": "Launch a pentest against the relational database server(s) reachable at {{TARGET}} through the credentials provided or leaked by a parent agent (application config, .env, CI secret, Kubernetes secret, Vault dynamic creds), and reason at the scale of the WHOLE database instance — every role/grant, every dangerous built-in, every linked/external resource — not a single table. Identify the engine (Po",
+   "areas": [
+    "SECTION A — POSTGRESQL",
+    "SECTION B — MYSQL / MARIADB",
+    "SECTION C — MSSQL (via impacket mssqlclient.py)",
+    "SECTION D — ORACLE"
+   ],
+   "tools": [
+    "bash",
+    "file",
+    "timeout",
+    "git",
+    "mysql",
+    "nuclei",
+    "psql",
+    "curl"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "sso-idp",
+   "name": "sso idp",
+   "layer": "identity",
+   "description": "An SSO identity provider (Keycloak/Okta/Auth0/Authentik/PingFederate/PingOne and generic OAuth2-OIDC-SAML-SCIM-JWT flows)",
+   "focus": [
+    "Keycloak",
+    "Okta",
+    "Auth0",
+    "Authentik",
+    "PingFederate",
+    "PingOne and generic OAuth2-OIDC-SAML-SCIM-JWT flows"
+   ],
+   "objective": "Launch a pentest against the identity provider reachable at {{TARGET}} through the credentials, client secret, token or metadata document handed to you, and reason at the scale of the WHOLE identity plane: every realm or tenant, every client, every auth flow, every downstream relying party. An IdP is not one login form, it is the trust anchor of every application behind it. Chain an exposed admin ",
+   "areas": [
+    "PHASE 1: PROTOCOL SURFACE (unauthenticated, cheap, drives everything after)",
+    "PHASE 2: KEYCLOAK (deepest treatment, the most common self-hosted IdP)",
+    "PHASE 3: OKTA, AUTH0, AUTHENTIK, PING, AND SCIM PROVISIONING",
+    "PHASE 4: FLOW ABUSE AND TOKEN FORGERY (product-agnostic, run on every IdP)"
+   ],
+   "tools": [
+    "bash",
+    "curl",
+    "timeout",
+    "nuclei",
+    "git",
+    "jq",
+    "redis-cli",
+    "cat"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "storage",
+   "name": "storage",
+   "layer": "data",
+   "description": "Network and object storage (SMB/Samba, NFS, MinIO, Ceph RGW, OpenStack Swift) including the secret hunt inside the files it opens",
+   "focus": [
+    "SMB/Samba",
+    "NFS",
+    "MinIO",
+    "Ceph RGW",
+    "OpenStack Swift"
+   ],
+   "objective": "Launch a pentest against the storage service reachable at {{TARGET}} through the share, export, endpoint or access key handed to you, and reason at the scale of the WHOLE data plane rather than one bucket. Storage is rarely the final objective: it is the shortest path to every other plane, because the files it holds contain the credentials of the estate. Chain a null session, a world-readable expo",
+   "areas": [
+    "PHASE 1: SMB AND SAMBA",
+    "PHASE 2: NFS",
+    "PHASE 3: MINIO AND S3-COMPATIBLE ENDPOINTS",
+    "PHASE 4: CEPH RGW AND OPENSTACK SWIFT",
+    "PHASE 5: THE SECRET HUNT (this is the step that chains to every other plane)"
+   ],
+   "tools": [
+    "timeout",
+    "bash",
+    "file",
+    "curl",
+    "aws",
+    "git",
+    "nuclei",
+    "netexec"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "terraform",
+   "name": "terraform",
+   "layer": "cicd",
+   "description": "A Terraform/Terragrunt Infrastructure-as-Code estate (HCL source, remote state backends, plans, provider credentials)",
+   "focus": [
+    "HCL source",
+    "remote state backends",
+    "plans",
+    "provider credentials"
+   ],
+   "objective": "Launch a pentest against the Terraform/Terragrunt Infrastructure-as-Code estate reachable through the provided repository access, remote-state credentials or the environment {{TARGET}} to enumerate the IaC source tree AND the remote state it produced, and reason at the scale of the WHOLE deployment blueprint — not one .tf file. A Terraform pentest is fundamentally a READING exercise: the state fil",
+   "areas": [
+    "PHASE 1 — SOURCE TREE ENUMERATION (map the blueprint)",
+    "PHASE 2.",
+    "PHASE 2 — REMOTE STATE ACQUISITION (the crown jewel)",
+    "PHASE 3 — TFSTATE SECRET EXTRACTION",
+    "PHASE 4 — PLAN FILE ANALYSIS",
+    "PHASE 5 — PROVIDER CREDENTIAL & CI/CD EXPOSURE",
+    "PHASE 6 — DRIFT & OVER-PERMISSION REASONING",
+    "PHASE 2/3's live state attributes: flag any resource where the LIVE state"
+   ],
+   "tools": [
+    "git",
+    "curl",
+    "jq",
+    "bash",
+    "grep",
+    "file",
+    "timeout",
+    "redis-cli"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "vpn-remote-access",
+   "name": "vpn remote access",
+   "layer": "infrastructure",
+   "description": "Remote-access infrastructure (OpenVPN/WireGuard/IPsec/SSL-VPN portals plus RDP/VNC/WinRM/SSH bastions/Apache Guacamole: key material, tunnel establishment, internal reachability)",
+   "focus": [
+    "OpenVPN",
+    "WireGuard",
+    "IPsec",
+    "SSL-VPN portals plus RDP",
+    "VNC",
+    "WinRM",
+    "SSH bastions",
+    "Apache Guacamole: key material, tunnel establishment, internal reachability"
+   ],
+   "objective": "Launch a pentest against the remote-access tier of {{TARGET}}: site-to-site and client VPN (OpenVPN, WireGuard, IPsec/IKE, vendor SSL-VPN portals) and the interactive remote-access services that sit beside it (RDP, VNC, WinRM outside a domain, SSH bastions, Apache Guacamole). Reason at the scale of the WHOLE access tier. Configuration and key material come FIRST, because a .ovpn with an embedded p",
+   "areas": [
+    "PHASE 1: KEY MATERIAL TRIAGE (a config file is a credential, read it first)",
+    "PHASE 2: IKE AND IPSEC ENUMERATION",
+    "PHASE 3: SSL-VPN PORTALS (fingerprint precisely, never blind-exploit)",
+    "PHASE 4: OPENVPN AND WIREGUARD SERVICE PROBES",
+    "PHASE 5: RDP (posture and credential reuse, never memory corruption)",
+    "PHASE 6: VNC AND WINRM OUTSIDE A DOMAIN",
+    "PHASE 7: SSH BASTIONS (the pivot is the point)",
+    "PHASE 8: APACHE GUACAMOLE (a credential vault with a web UI)",
+    "PHASE 9: WHAT THE ACCESS ACTUALLY GRANTS (prove the internal reach)"
+   ],
+   "tools": [
+    "bash",
+    "timeout",
+    "file",
+    "curl",
+    "nuclei",
+    "git",
+    "netexec",
+    "jq"
+   ],
+   "challenges": []
+  },
+  {
+   "id": "wordpress",
+   "name": "wordpress",
+   "layer": "web",
+   "description": "WordPress applications (core, plugins, themes, WP REST API, XML-RPC, WooCommerce)",
+   "focus": [
+    "core",
+    "plugins",
+    "themes",
+    "WP REST API",
+    "XML-RPC",
+    "WooCommerce"
+   ],
+   "objective": "Authorized educational blackbox penetration test against a deliberately vulnerable WordPress laboratory application . Stack scope: WordPress core (all versions), plugins (active/inactive), themes (parent/child), WP REST API (wp-json, wp/v2, custom namespaces), XML-RPC, WP-CLI exposure, WP-Cron, WooCommerce (REST API, cart, checkout, coupons, webhooks), WordPress Multisite, Gutenberg/Block Editor, ",
+   "areas": [
+    "MODULE: REST API ABUSE (when WP_REST_EXPOSED=TRUE)",
+    "MODULE: XML-RPC ABUSE (when WP_XMLRPC_ENABLED=TRUE)",
+    "MODULE: ADMIN PANEL EXPLOITATION",
+    "MODULE: CONFIGURATION EXPOSURE",
+    "MODULE: USER ENUMERATION (all methods)",
+    "MODULE: PRIVILEGE ESCALATION",
+    "MODULE: INSTALL / SETUP RE-TRIGGER",
+    "MODULE: CRON ABUSE (when WP_CRON_ENABLED=TRUE)",
+    "MODULE: WOOCOMMERCE EXPLOITATION (when WOOCOMMERCE_ACTIVE=TRUE)",
+    "XSS",
+    "SQL INJECTION",
+    "NoSQL INJECTION",
+    "IDOR / BROKEN ACCESS CONTROL",
+    "JWT"
+   ],
+   "tools": [
+    "file",
+    "nuclei",
+    "timeout",
+    "bash",
+    "vulnx",
+    "curl",
+    "cat",
+    "ffuf"
+   ],
+   "challenges": []
+  }
+ ]
+}

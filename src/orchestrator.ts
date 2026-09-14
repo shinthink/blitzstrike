@@ -6,6 +6,7 @@
  * orchestration works everywhere MCP works.
  */
 import { readFileSync, existsSync, statSync } from "node:fs";
+import { safeFetch } from "./safefetch.js";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { iterSourceFiles, scanFile } from "./scanner.js";
@@ -15,6 +16,7 @@ import { recordAudit } from "./audit.js";
 import { makeFinding, type Finding, type Severity } from "./finding.js";
 import { scanSinks, detectSourceLeak, type SinkHit } from "./sinks.js";
 import { executeChainSteps } from "./chain-executor.js";
+import { researchHeaders } from "./http.js";
 
 /** The canonical engagement pipeline — the ordered stages of a BLITZ audit. */
 export const ENGAGEMENT_STAGES = ["scope", "recon", "analyze", "verify", "review", "report"] as const;
@@ -90,8 +92,9 @@ export function classifyTarget(target: string): { kind: "source" | "live"; targe
 }
 
 import { makeEvidence } from "./evidence.js";
+import { createObligation } from "./obligations.js";
 import { buildPlan, computeGuidance, stateDefinition, type EngagementState } from "./orchestration.js";
-import { reportMarkdown, reportJson, type ReportSummary } from "./report.js";
+import { reportMarkdown, reportJson, saveReport, type ReportSummary } from "./report.js";
 import { toSarif, sarifLevel } from "./sarif.js";
 import { VERSION } from "./version.js";
 import { strikeVerify, resolveFinding, isWafBlock, bypassVariants } from "./strike.js";
@@ -424,12 +427,15 @@ export function runEngagement(
     markdown: reportMarkdownText,
     json: reportJsonText,
     sarif: sarifDoc,
+    saved: saveReport(reportMarkdownText, { title: reportTitle, scope: target, version: VERSION, format: "markdown" }).path,
   };
 
-  report.status = "COMPLETE";
+  report.status = "DETECTED";
   report.note =
-    "All findings are HYPOTHESES until verified live with strike_verify. " +
-    "Apply each chain's negative_control before reporting. Confidence reflects static evidence only.";
+    "Detection complete — verification is the NEXT mandatory step (do not stop here). " +
+    "Every finding is a HYPOTHESIS until verified: strike_verify (HTTP reflection, marker + negative control), " +
+    "verify_file_read (CWE-22 / path traversal), or drive_devtools (DOM/JS precision). " +
+    "Verify each finding NOW, then generate_report. Never deliver a report with unverified findings.";
 
   // Phase 7 orchestration: state machine + plan + guidance.
   // Server-side execution reaches select_chain (chains matched); validate +
@@ -510,7 +516,7 @@ const EVIL_HOST = "evil-blitz.example.com";
 
 async function httpGet(u: string, extraHeaders?: Record<string, string>): Promise<{ status: number; headers: Record<string, string>; body: string } | null> {
   try {
-    const res = await fetch(u, { redirect: "manual", headers: extraHeaders, signal: AbortSignal.timeout(10000) });
+    const res = await safeFetch(u, { redirect: "manual", headers: { ...researchHeaders(), ...(extraHeaders ?? {}) }, signal: AbortSignal.timeout(10000) });
     const body = await res.text();
     const h: Record<string, string> = {};
     res.headers.forEach((v, k) => { h[k.toLowerCase()] = v; });
@@ -530,6 +536,7 @@ async function runDeterministicChecks(url: string): Promise<Finding[]> {
   if (home) {
     const missing = SECURITY_HEADERS.filter(([h]) => !home.headers[h]).map(([, n]) => n);
     if (missing.length) {
+      const headerText = Object.entries(home.headers).map(([k, v]) => `${k}: ${v}`).join("\n");
       findings.push(makeFinding({
         title: `Missing security headers: ${missing.join(", ")}`,
         target: { type: "web", host: url, endpoint: "/" },
@@ -541,6 +548,7 @@ async function runDeterministicChecks(url: string): Promise<Finding[]> {
         chainId: "missing_security_headers",
         chainName: "Missing security headers",
         status: "hypothesis",
+        evidence: [{ type: "response", description: `HTTP ${home.status} response headers from ${base} (missing: ${missing.join(", ")})`, content: headerText.slice(0, 4000) }],
       }));
     }
   }
@@ -552,15 +560,17 @@ async function runDeterministicChecks(url: string): Promise<Finding[]> {
     Promise.all(OPEN_REDIRECT_PARAMS.map(async (p) => {
       const r = await httpGet(`${base}${sep}${p}=${encodeURIComponent(`https://${EVIL_HOST}`)}`);
       const loc = r?.headers["location"] ?? "";
-      return { p, hit: !!r && r.status >= 300 && r.status < 400 && loc.includes(EVIL_HOST) };
+      return { p, hit: !!r && r.status >= 300 && r.status < 400 && loc.includes(EVIL_HOST), status: r?.status ?? 0, loc };
     })),
     Promise.all(PATH_PARAMS.map(async (p) => {
       const r = await httpGet(`${base}${sep}${p}=${encodeURIComponent("../../../../../../etc/passwd")}`);
-      return { p, hit: !!r && r.body.includes("root:") };
+      const body = r?.body ?? "";
+      const idx = body.indexOf("root:");
+      return { p, hit: !!r && body.includes("root:"), status: r?.status ?? 0, snippet: idx >= 0 ? body.slice(Math.max(0, idx - 60), idx + 120) : "" };
     })),
   ]);
 
-  for (const { p, hit } of redirectRes) {
+  for (const { p, hit, status, loc } of redirectRes) {
     if (!hit) continue;
     findings.push(makeFinding({
       title: `Open redirect via parameter '${p}'`,
@@ -573,9 +583,10 @@ async function runDeterministicChecks(url: string): Promise<Finding[]> {
       chainId: "open_redirect",
       chainName: "Open redirect",
       status: "hypothesis",
+      evidence: [{ type: "response", description: `HTTP ${status} Location: ${loc} for ${base}${sep}${p}=https://${EVIL_HOST}`, content: `HTTP ${status}\nlocation: ${loc}` }],
     }));
   }
-  for (const { p, hit } of traversalRes) {
+  for (const { p, hit, status, snippet } of traversalRes) {
     if (!hit) continue;
     findings.push(makeFinding({
       title: `Path traversal via parameter '${p}'`,
@@ -588,6 +599,7 @@ async function runDeterministicChecks(url: string): Promise<Finding[]> {
       chainId: "path_traversal",
       chainName: "Path traversal / LFI",
       status: "hypothesis",
+      evidence: [{ type: "response", description: `HTTP ${status} response to ${base}${sep}${p}=../../../../../../etc/passwd contains passwd content`, content: snippet || "root:" }],
     }));
   }
 
@@ -660,7 +672,7 @@ async function checkCrlf(base: string, p: string): Promise<{ detected: boolean; 
 async function checkHostHeader(url: string): Promise<{ detected: boolean; evidence: string }> {
   try {
     const u = new URL(url);
-    const res = await fetch(u, { redirect: "manual", headers: { Host: HOST_HEADER_MARKER } });
+    const res = await safeFetch(u, { redirect: "manual", headers: { ...researchHeaders(), Host: HOST_HEADER_MARKER } });
     const body = await res.text();
     const loc = res.headers.get("location") ?? "";
     const setCookie = res.headers.get("set-cookie") ?? "";
@@ -675,7 +687,7 @@ async function checkHostHeader(url: string): Promise<{ detected: boolean; eviden
 async function checkJwt(url: string): Promise<Array<{ type: string; token: string; accepted: boolean }>> {
   const out: Array<{ type: string; token: string; accepted: boolean }> = [];
   try {
-    const res = await fetch(url, { redirect: "follow" });
+    const res = await safeFetch(url, { redirect: "follow", headers: researchHeaders() });
     const body = await res.text();
     const setCookie = res.headers.get("set-cookie") ?? "";
     // Find JWTs in cookies, headers, or body (authorization / token params).
@@ -687,7 +699,7 @@ async function checkJwt(url: string): Promise<Array<{ type: string; token: strin
       const header = JSON.parse(Buffer.from(h, "base64url").toString());
       // alg:none test — strip signature.
       const noneToken = `${h}.${p}.`;
-      const noneRes = await fetch(url, { headers: { Authorization: `Bearer ${noneToken}` } });
+      const noneRes = await safeFetch(url, { headers: { ...researchHeaders(), Authorization: `Bearer ${noneToken}` } });
       if (noneRes.status !== 401 && noneRes.status !== 403) {
         out.push({ type: `alg:none accepted (${header.alg})`, token: noneToken.slice(0, 40), accepted: true });
       } else if (header.alg?.toUpperCase().startsWith("RS") || header.alg?.toUpperCase().startsWith("ES")) {
@@ -756,6 +768,7 @@ function sinkToFinding(sink: SinkHit, url: string): Finding | null {
     chainId: conf.chainId,
     chainName: conf.chainName,
     status: "hypothesis",
+    evidence: [{ type: "source_location", description: `Leaked ${sink.label} at line ${sink.line} of the response`, content: `line ${sink.line}: ${sink.snippet}` }],
   });
 }
 
@@ -943,14 +956,18 @@ export async function runLiveEngagement(url: string, scope = "", mode = "bug-bou
     waf: recon.waf,
     tech: recon.tech,
     versions: recon.versions,
+    suggested_cves: recon.suggested_cves,
+    suggested_surfaces: recon.suggested_surfaces,
     crawl: recon.crawl,
     params: recon.params,
     subdomains: recon.subdomains,
     dns_findings: recon.dns_findings,
     wayback_urls: recon.wayback_urls,
     api_endpoints: recon.api_endpoints,
+    target_health: recon.target_health,
     open_ports: recon.open_ports,
     intel: recon.intel,
+    source_leak: recon.source_leak,
     next_steps: recon.next_steps,
   };
 
@@ -1021,14 +1038,38 @@ export async function runLiveEngagement(url: string, scope = "", mode = "bug-bou
     ),
   };
 
-  report.status = "COMPLETE";
+  // Proof obligations: every lead becomes an OPEN debt in the ledger, so the
+  // proof-obligation loop has real work and an engagement is never "complete"
+  // while a lead is unverified. CVE fingerprint matches are hypotheses — each
+  // carries the exact cve_verify call that discharges it.
+  const host = (() => {
+    try { return new URL(url).hostname; } catch { return url; }
+  })();
+  const cveLeads = (recon.suggested_cves ?? []) as Array<{ cve?: string; name?: string; product?: string }>;
+  for (const c of cveLeads.slice(0, 8)) {
+    if (!c.cve) continue;
+    createObligation({
+      claim: `CVE fingerprint lead: ${c.cve} ${c.name ?? ""} (${c.product ?? "unknown product"}) on ${host} — version match only, not a finding`,
+      next_action: `cve_verify({ cve: "${c.cve}", target: "${url}" }) — VERIFIED = nuclei matched (then strike_resolve + chain it); UNVERIFIED = this lead is refuted for the target`,
+      evidence_required: "nuclei template match (verified) or clean template run (unverified)",
+      correlation_id: `cve:${c.cve.toUpperCase()}@${host}`,
+    });
+  }
+  for (const f of findings) {
+    createObligation({
+      claim: `Verify finding ${f.id}: ${f.title} (${url})`,
+      next_action: `strike_verify / verify_file_read / drive_devtools for ${f.id}, then strike_resolve(finding, verdict) — or discharge_obligation(id, status=refuted|blocked) with the reason`,
+      evidence_required: "marker reflected + negative control inert (SHA-256-tagged evidence)",
+      correlation_id: `finding:${f.id}`,
+    });
+  }
+
+  report.status = "DETECTED";
+  report.target_health = recon.target_health ?? null;
   report.note =
-    "Autonomous live engagement — full recon + deterministic security checks (reflected " +
-    "input, security headers, open redirect, path traversal, CORS, SSTI, SSRF, SQLi, " +
-    "command injection, XSS) + inline report, all in one call. A hit is reported ONLY when " +
-    "confirmed live (negative controls are tracked in `tested`, not findings). Header/" +
-    "redirect/traversal/CORS/SSTI/SSRF/SQLi/command-injection/XSS checks are deterministic " +
-    "observations — a hit is a HYPOTHESIS until strike_verify confirms it.";
+    "Live sweep complete — findings are HYPOTHESES until verified. " +
+    "Verify each with strike_verify (marker + negative control) / drive_devtools, then generate_report. " +
+    "A hit here is a LEAD, not a confirmed vulnerability — proof of impact is the next mandatory step.";
 
   return report;
 }
@@ -1052,6 +1093,9 @@ const CHAIN_ID_TO_ESCALATION: Record<string, string> = {
   xxe: "xxe_to_ssrf_and_file_read",
   deserialization: "deserialization_to_rce",
   jwt: "jwt_alg_confusion_forgery",
+  jwt_alg_confusion: "jwt_alg_confusion_forgery",
+  cache_deception: "cache_deception",
+  cache_poisoning: "cache_poisoning_xss",
   nosql_injection: "nosql_injection_to_data_theft",
   mass_assignment: "mass_assignment_to_admin_takeover",
   prototype_pollution: "prototype_pollution_to_rce",
@@ -1153,19 +1197,40 @@ export async function runAutonomous(
     break; // a single deterministic deepen pass — deeper per-finding work is the LLM's, guided by next_steps
   }
 
-  const termination = passes.length >= maxPasses ? "max_passes" : "no_new_signal";
+  // Fingerprint CVE leads from the recon pass — these are NOT findings (a
+  // version match is a hypothesis), but they are the highest-value next actions:
+  // each carries the exact cve_verify call to run.
+  const recon = (r1 as { recon?: Record<string, unknown> }).recon ?? {};
+  const rawCves = Array.isArray(recon.suggested_cves) ? (recon.suggested_cves as Array<Record<string, unknown>>) : [];
+  const verificationTargets = rawCves.slice(0, 8).map((c) => ({
+    cve: String(c.cve ?? ""),
+    product: String(c.product ?? ""),
+    name: String(c.name ?? ""),
+    severity: String(c.severity ?? "unknown"),
+    confidence: "fingerprint-only",
+    tool: "cve_verify",
+    arguments: { cve: String(c.cve ?? ""), target: cls.target },
+    then: "if VERIFIED → strike_resolve/chain the finding; if UNVERIFIED → move to the next lead",
+  }));
+  const openLeads = verificationTargets.length + escalated.filter((f) => !f.verified).length;
+  const termination = passes.length >= maxPasses ? "max_passes" : openLeads > 0 ? "awaiting_verification" : "no_new_signal";
   return {
     target: cls.target,
     kind: cls.kind,
+    status: "DETECTED",
     mode,
     termination,
     passes,
     findings: escalated,
+    verification_targets: verificationTargets,
+    recon,
     report: r1.report ?? null,
     note:
       "Autonomous orchestrator: surface pass + escalation chain attached AND executed. " +
       "Each finding carries its chain (name/severity/prerequisites), ordered next_steps, and " +
       "escalation.executed — the deterministic steps (verify/crack/scan/catalog tool) have already " +
-      "run in the pipeline. Only 'deferred' steps (manual/external tools) remain for the LLM.",
+      "run in the pipeline. status=DETECTED means the engagement is NOT complete: verify every " +
+      "verification_targets entry with cve_verify (a version match is a hypothesis, never a finding), " +
+      "then verify the remaining findings with strike_verify and run generate_report.",
   };
 }
