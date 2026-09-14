@@ -1,3 +1,4 @@
+import { safeFetch } from "./safefetch.js";
 /** STRIKE recon module — FOFA + NVD lookups (network-bound).
  *
  * Credentials are read from environment variables, never hardcoded:
@@ -10,7 +11,7 @@ async function httpJson<T = Record<string, unknown>>(url: string, init?: Request
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal, redirect: "follow" });
+    const res = await safeFetch(url, { ...init, signal: controller.signal, redirect: "follow" });
     const text = await res.text();
     try {
       return JSON.parse(text) as T;

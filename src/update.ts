@@ -9,13 +9,14 @@
  * gap and refreshes the data cache in one shot.
  */
 import { syncData } from "./sync.js";
+import { safeFetch } from "./safefetch.js";
 
 /** Query the npm registry for the latest published blitzstrike version. */
 export async function checkLatestVersion(timeoutMs = 10000): Promise<string | null> {
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch("https://registry.npmjs.org/blitzstrike/latest", { signal: controller.signal });
+    const res = await safeFetch("https://registry.npmjs.org/blitzstrike/latest", { signal: controller.signal });
     clearTimeout(t);
     if (!res.ok) return null;
     const data = (await res.json()) as { version?: string };

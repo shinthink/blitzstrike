@@ -52,6 +52,13 @@ source analysis, and validation — into three tool tiers executed server-side.
 Reconnaissance → analysis → validation. Nothing is reported until STRIKE
 confirms it.
 
+Beyond the three tiers, Blitz Strike also ships **Web3 audit** (deterministic
+Solidity + executable Foundry proof), a **live logic-bug prober** (sibling
+enumeration + differential IDOR), **hunting intel** (CWE/CVE watchlist + DNS
+sinkhole detection), and **out-of-band proof** — so IDOR/auth logic bugs, blind
+injection, and smart-contract findings are all caught and proven, not just
+pattern-matched.
+
 ---
 
 ## Autonomous, LLM-driven
@@ -150,6 +157,7 @@ blitzstrike version           # print version
 | Security tools catalog | 63/130 installed, 67 on-demand |
 | FOFA credentials | OK / WARN + fix |
 | Data layers (chains + tools-catalog) | present / missing |
+| State directory permissions | OK / WARN + `chmod 700` fix when `$BLITZSTRIKE_HOME` is group/world-accessible |
 
 Each issue carries a `fix:` line — no guessing.
 
@@ -220,7 +228,24 @@ MCP servers. With no client detected, it prints the snippet for manual paste.
 | `dedup_findings(findings)` | Collapse findings that share a root cause (sink × source × CWE) into one group per root cause. |
 | `generate_report(findings, format)` | Emit a reproducible markdown/JSON report with summary + SHA-256 integrity hash. |
 | `run_enterprise_benchmark()` | Run the labelled enterprise corpus and report detection rate, false-positive rate, and precision. |
-| `coverage_matrix()` | Enumerate language × sink-class coverage (4 languages × 15 sink classes) + coverage ratio. |
+| `coverage_matrix()` | Enumerate language × sink-class coverage (5 languages) + coverage ratio. |
+
+### RUNTIME — catalog, budget, action journal
+
+
+**Outbound HTTP is SSRF-safe.** All target requests go through `safeFetch`: http/https only, no userinfo/`%`-host, every A/AAAA answer classified (link-local/metadata/CGNAT/multicast/reserved always blocked, incl. IPv4-mapped, NAT64 and 6to4; loopback/private only for a local target or `BLITZ_ALLOW_PRIVATE=1`), connection pinned to the vetted address at connect time (DNS rebinding is not followed), redirects re-validated per hop (max 5), gzip/deflate/br decoded, 25 MB response cap.
+
+| Tool | Purpose |
+|---|---|
+| `tool_search(query, k)` | Ranked search over every registered tool (BM25 + synonyms + trigram): compact signature, risk tag (`read_only` / `active` / `state_changing`), one-line summary. `query='*'` lists every signature. |
+| `tool_help(name)` | Full description, compact signature, action class/risk and per-parameter docs for one tool; suggestions when the name is unknown. |
+| `budget(action, max_tool_calls, max_wallclock_sec, max_result_chars)` | Server-enforced caps: non-exempt tool calls, wall clock since `engagement_start`, single-result size. Over-limit calls are blocked before the handler runs (`BUDGET_EXCEEDED` / `BUDGET_RESULT_TOO_LARGE`). |
+| `journal(action, key, limit)` | Action journal for state-changing tools: an identical call inside the window is blocked (`DUPLICATE_ACTION`), a timeout after dispatch records `ACTION_OUTCOME_UNKNOWN`; `action='clear'` is the deliberate retry path. |
+| `audit_verify()` | Verify the tamper-evident hash chain of the audit log; reports the first corrupted line. |
+| `replay_verify(url, n, k)` | Re-run the STRIKE check n times with a fresh marker each time; verified / unstable / candidate. |
+| `refute_check(...)` | Deterministic false-positive check (echo, reflection-only, control reflected, insufficient evidence). |
+| `response_scan(text, sent)` | Checksum-validated PII (IBAN/card/TC id) + credential-like values in any response, masked. |
+| `mcp_audit(url, token, dynamic, allow)` | Read-only audit of an MCP server: poisoned definitions, hidden chars, auth, rug-pull, opt-in probes. |
 
 ### EAGLE-EYE — taint + data-flow
 
@@ -252,7 +277,7 @@ MCP servers. With no client detected, it prints the snippet for manual paste.
 
 The intelligence layer (WAF signatures, tech/CVE/port correlations, fuzzer
 data, vuln ontology, exploit payloads, nuclei detection templates) is sourced
-from airecon (MIT), PayloadsAllTheThings (MIT), and nuclei-templates (MIT) —
+from MIT-licensed public datasets, PayloadsAllTheThings (MIT), and nuclei-templates (MIT) —
 loaded at runtime and wired into the tool surface above. The attack-vector
 taxonomy (`intelligence/attack_vectors.json`) is first-party.
 
@@ -262,6 +287,26 @@ decoration — they are wired into the flow:
 
 - `tool_lookup(name)` auto-attaches the tool's full manual.
 - `run_engagement()` attaches the relevant manual per matched chain's `tools` field.
+
+### WEB3 — smart-contract audit + proof
+
+| Tool | Purpose |
+|---|---|
+| `web3_audit(code, path)` | Deterministic Solidity audit — 13 bug classes (reentrancy incl. ERC721/ERC1155 callbacks, unchecked return/arithmetic, tx.origin auth, signature replay, selfdestruct, delegatecall, missing access control, timestamp dependence, spot-price oracle, unbounded loop, encodePacked collision, missing address(0) check) with CWE + severity + line refs. |
+| `foundry_poc(class, contract)` | Generate an executable Foundry test that PROVES a Web3 finding. |
+| `foundry_run(contract_code, poc_code, class_)` | Actually run the Foundry PoC (`forge test`) — a PASSING test = exploit reproduced (deterministic: forge's own verdict). |
+
+### HUNTING — doctrine + live logic-bug prober + intel
+
+| Tool | Purpose |
+|---|---|
+| `hunting_doctrine()` | High-ROI heuristics — sibling rule, A→B signal, two-account IDOR, PoC escalation, follow-the-money + the always-rejected kill-list. |
+| `kill_list(type)` | Deterministic always-rejected check — missing headers, self-XSS, open-redirect-alone, SSRF-DNS-only, GraphQL-introspection-alone are N/A standalone. |
+| `sibling_scan(base_url, endpoint, token_a, token_b)` | Deterministic LIVE logic-bug prober — sibling enumeration + differential IDOR + auth matrix + mass assignment + rate limit (closes the static-analysis gap on IDOR/auth logic bugs). |
+| `auto_poc(type, base_url, endpoint, param)` | Turn a finding into a copy-paste-ready reproduction recipe (marker + negative control + expected differential + Patchstack-style title). |
+| `watchlist()` | Ranked CWE frequency + high-value CVE watchlist with payout + saturated flag — "what to hunt next". |
+| `resolve_check(host)` | Detect an ISP/country DNS sinkhole (blocking page) before auditing a sensitive-niche domain. |
+| `oob_start()` / `oob_poll(id)` / `oob_stop(id)` | Out-of-band proof — interactsh listener for blind SSRF/XXE/SQLi/command-injection (the canary must actually arrive). |
 
 ### MEMORY — long-term knowledge (self-growing)
 
@@ -325,7 +370,7 @@ See `ATTRIBUTION.md` for full license/copyright notices.
 
 ## Escalation Chains (chains.json)
 
-57 data-driven escalation chains, each with ordered steps carrying:
+58 data-driven escalation chains, each with ordered steps carrying:
 
 - `tool_hint` — which Blitz Strike tool to use
 - `success_criteria` — binary observable for the step
@@ -347,6 +392,15 @@ Edit `chains.json` to add knowledge — never hardcode in source.
 |---|---|---|
 | `FOFA_EMAIL` | For `fofa_search` | FOFA account email |
 | `FOFA_KEY` | For `fofa_search` | FOFA API key |
+| `H1_USERNAME` | Optional | Your HackerOne username. When set, every outbound security-testing request carries `X-HackerOne-Research: <username>` so targets/triagers can identify you (responsible-disclosure convention). |
+| `BLITZSTRIKE_HOME` | Optional | Override the home directory (default `~/.blitzstrike`). |
+| `BLITZSTRIKE_DATA` | Optional | Override the data-cache directory (default `~/.blitzstrike/data`). |
+| `BLITZ_COMPACT_TOOLS` | Optional | `1` = compact `tools/list` (≤110-char tool descriptions, parameter docs stripped; validation unchanged — measured 164,959 → 88,670 chars). Long descriptions stay in `tool_help`. |
+| `BLITZ_BUDGET_TOOL_CALLS` | Optional | Default `max_tool_calls` for `budget` (0 = unlimited; meta helpers exempt). |
+| `BLITZ_BUDGET_WALLCLOCK_SEC` | Optional | Default `max_wallclock_sec` for `budget` (measured from `engagement_start`). |
+| `BLITZ_BUDGET_RESULT_CHARS` | Optional | Default `max_result_chars` for `budget` (a single result above this is refused). |
+| `BLITZ_JOURNAL` | Optional | `0` disables the action journal (default: enabled). |
+| `BLITZ_JOURNAL_TTL_SEC` | Optional | Journal window in seconds (default 120). |
 
 All other tools need no credentials.
 
@@ -358,7 +412,7 @@ All other tools need no credentials.
 bun install          # deps
 bun run typecheck    # tsc --noEmit
 bun run build        # ESM bundle → dist/index.js
-bun run test         # regression + benchmark suite (183 checks)
+bun run test         # regression + benchmark suite (818 checks)
 bun run compile      # single static binary → dist/blitzstrike
 ```
 
@@ -372,14 +426,14 @@ number you can re-run, not a claim.
 - **Benchmark** (`run_enterprise_benchmark`) — a labelled corpus of vulnerable +
   safe fixtures across PHP, JavaScript, Python, and Java. Current result:
   detection rate **1.0**, false-positive rate **0**, precision **1.0**.
-- **Coverage matrix** (`coverage_matrix`) — 4 languages × 15 sink classes =
-  56/60 pairs covered. The four uncovered pairs are legitimately absent from
-  the language (e.g. Java has no `eval`, Python/Java no PHP-style file
-  inclusion, JS no deserialization sink).
+- **Coverage matrix** (`coverage_matrix`) — 5 languages × sink classes = 84%
+  coverage (php, javascript, python, java, rust). Uncovered pairs are
+  legitimately absent from the language (e.g. Java has no `eval`, Python/Java no
+  PHP-style file inclusion, JS no deserialization sink).
 - **Attack-vector taxonomy** (`list_attack_vectors` / `attack_vectors`) — a
   master reference of 34 attack-vector categories (588 vectors) so a driving
   agent can map the *entire* attack surface, not just the obvious sinks.
-- **Regression suite** — `bun run test` runs 183 checks covering finding
+- **Regression suite** — `bun run test` runs 818 checks covering finding
   lifecycle, evidence integrity, CVSS math, taint tracing, dedup, report
   integrity, and benchmark invariants. CI runs it on every push.
 
